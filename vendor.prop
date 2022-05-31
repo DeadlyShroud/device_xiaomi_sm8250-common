@@ -138,6 +138,7 @@ ro.bluetooth.a2dp_offload.supported=true
 ro.bluetooth.powerstats.disable=true
 ro.vendor.bluetooth.wipower=false
 vendor.qcom.bluetooth.soc=hastings
+persist.vendor.btstack.enable.lpa=true
 persist.bluetooth.sbc_hd_higher_bitrate=1
 
 # Camera
