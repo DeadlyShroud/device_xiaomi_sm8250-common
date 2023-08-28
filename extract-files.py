@@ -51,7 +51,8 @@ blob_fixups: blob_fixups_user_type = {
     'vendor/etc/init/android.hardware.neuralnetworks@1.3-service-qti.rc': blob_fixup()
         .regex_replace('writepid /dev/stune/nnapi-hal/tasks', 'task_profiles NNApiHALPerformance'),
     'vendor/etc/init/vendor.xiaomi.hardware.citsensorservice@1.1-service.rc': blob_fixup()
-        .regex_replace('input', 'input wakelock'),
+        .regex_replace('input', 'input wakelock')
+        .add_line_if_missing('    task_profiles ServiceCapacityLow'),
     'vendor/etc/seccomp_policy/imsrtp.policy': blob_fixup()
         .regex_replace('socket: 1\n', '')
         .regex_replace('\nsigreturn: 1', ''),
