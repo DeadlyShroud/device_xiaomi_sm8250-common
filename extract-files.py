@@ -55,6 +55,10 @@ blob_fixups: blob_fixups_user_type = {
         .regex_replace('\nsigreturn: 1', ''),
     'vendor/etc/configstore/vpp.configstore.xml': blob_fixup()
         .regex_replace(r'(<capability key="enable" value=)"false"/>', r'\g<1>"true"/>'),
+    (
+     'vendor/lib64/hw/displayfeature.default.so'
+     ): blob_fixup()
+        .replace_needed('libstagefright_foundation.so', 'libstagefright_foundation-v33.so'),
 }  # fmt: skip
 
 
