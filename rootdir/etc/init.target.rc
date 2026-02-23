@@ -463,3 +463,6 @@ on property:sys.boot_completed=1
 on property:sys.boot_completed=1
     # Only owner can acces this node
     chmod 440 /proc/net/unix
+
+on property:persist.vendor.net.doxlat=false
+    setprop persist.vendor.net.doxlat true
