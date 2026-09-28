@@ -21,6 +21,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import org.lineageos.settings.vpp.VppUtils;
 import android.hardware.display.DisplayManager;
 import android.os.IBinder;
 import android.content.IntentFilter;
@@ -56,6 +57,7 @@ public class BootCompletedReceiver extends BroadcastReceiver {
         SharedPreferences sharedPrefs = PreferenceManager.getDefaultSharedPreferences(context);
         ThermalUtils.startService(context);
         RefreshUtils.startService(context);
+        VppUtils.startService(context);
         TouchSamplingUtils.restoreSamplingValue(context);
         FileUtils.enableService(context);
         overrideHdrTypes(context);
