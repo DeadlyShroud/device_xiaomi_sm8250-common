@@ -10,3 +10,6 @@ allow init adsprpcd_file:file mounton;
 
 # Allow init to chown the flash_state node to cameraserver
 allow init sys_thermal_flash_state:file { open read setattr };
+
+# Let system init unmount the SPU partition during shutdown.
+allow init vendor_spunvm_file:filesystem unmount;
