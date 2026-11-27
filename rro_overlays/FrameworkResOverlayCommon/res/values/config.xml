@@ -422,6 +422,12 @@
          recently used ones stay in memory and relaunch faster. -->
     <integer name="config_defaultCompactThrottleMinOomAdj">925</integer>
 
+    <!-- Low Power Standby blocks the wakelocks and network access of background apps while
+         the device is idle; Play services push stays allowed. Offer it, but leave it off
+         until it's switched on. -->
+    <bool name="config_lowPowerStandbySupported">true</bool>
+    <bool name="config_lowPowerStandbyEnabledByDefault">false</bool>
+
     <!-- Smart 5G -->
     <bool name="config_supportSmart5G">true</bool>
 
