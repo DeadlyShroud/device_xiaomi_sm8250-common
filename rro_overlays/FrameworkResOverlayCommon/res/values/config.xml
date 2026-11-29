@@ -418,6 +418,10 @@
     <!-- Feature flag to store TaskSnapshot in 16 bit pixel format to save memory. -->
     <bool name="config_use16BitTaskSnapshotPixelFormat">true</bool>
 
+    <!-- Only fully compact cached apps from oom_adj 925 when they are frozen, so the most
+         recently used ones stay in memory and relaunch faster. -->
+    <integer name="config_defaultCompactThrottleMinOomAdj">925</integer>
+
     <!-- Smart 5G -->
     <bool name="config_supportSmart5G">true</bool>
 
