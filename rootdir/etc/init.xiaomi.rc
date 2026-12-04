@@ -6,6 +6,8 @@
 
 # Fingerprint
 on init
+    write /proc/sys/net/ipv4/tcp_slow_start_after_idle 0
+
     chmod 0664 /dev/fortsense_fp
     chown system system /dev/fortsense_fp
 
