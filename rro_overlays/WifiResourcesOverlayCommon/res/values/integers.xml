@@ -5,4 +5,7 @@
 
     <!-- Integer indicating maximum hardware supported client number of soft ap -->
     <integer name="config_wifiHardwareSoftapMaxClientCount">32</integer>
+
+    <!-- Back off screen-off PNO scans faster while disconnected (stock: 6) -->
+    <integer translatable="false" name="config_wifiPnoScanIntervalMultiplier">6</integer>
 </resources>
