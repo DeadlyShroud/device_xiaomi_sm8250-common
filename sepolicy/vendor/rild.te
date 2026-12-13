@@ -1,3 +1,6 @@
 # Allow rild to set IMEI props
 set_prop(rild, vendor_deviceid_prop)
 set_prop(rild, vendor_ssr_prop)
+
+# Allow rild to access DIAG
+allow rild vendor_diag_device:chr_file { open read write };
