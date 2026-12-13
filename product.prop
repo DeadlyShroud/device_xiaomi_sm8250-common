@@ -1,6 +1,8 @@
 # Bluetooth
 bluetooth.hfp.codec_aptx_voice.enabled=false
 bluetooth.hfp.swb.aptx.power_management.enabled=false
+# Open LE connections with the 30-50 ms interval, as stock does
+bluetooth.core.le.aggressive_connection_threshold=0
 
 # BPF
 ro.bpf.kver_override=5.10.239
