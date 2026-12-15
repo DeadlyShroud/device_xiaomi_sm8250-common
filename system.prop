@@ -68,6 +68,9 @@ ro.netflix.bsp_rev=Q8250-19134-1
 ro.vendor.qti.core_ctl_max_cpu=4
 ro.vendor.qti.core_ctl_min_cpu=2
 
+# Power
+suspend.disable_sync_on_suspend=true
+
 # Radio
 persist.vendor.radio.report_codec=1
 
