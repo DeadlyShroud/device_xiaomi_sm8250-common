@@ -177,7 +177,7 @@ on boot
     #palm_sensor
     chown system system /sys/class/touch/touch_dev/palm_sensor
 
-    write /dev/cpuset/audio-app/cpus 1-2
+    write /dev/cpuset/audio-app/cpus 0-3
     #USB controller configuration
     setprop vendor.usb.rndis.func.name "gsi"
     setprop vendor.usb.rmnet.func.name "gsi"
