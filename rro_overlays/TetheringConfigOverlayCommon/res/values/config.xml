@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- The 4.19 kernel is only reported as 5.10 via ro.bpf.kver_override.
+         Its conntrack netlink messages and BPF JIT (no atomic ops) are not
+         compatible with the tethering BPF offload, so forward in the kernel. -->
+    <bool name="config_tether_enable_bpf_offload">false</bool>
+</resources>
