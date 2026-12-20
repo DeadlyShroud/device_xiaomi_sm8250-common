@@ -7,7 +7,7 @@ bluetooth.core.le.aggressive_connection_threshold=0
 bluetooth.a2dp.source.ldac_priority.config=999999
 
 # BPF
-ro.bpf.kver_override=5.10.239
+ro.bpf.kver_override=6.1.167
 
 # Skia tracing
 debug.hwui.skia_tracing_enabled=false
