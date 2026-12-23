@@ -492,5 +492,8 @@ PRODUCT_DEX_PREOPT_GENERATE_DM_FILES := true
 SYSTEM_OPTIMIZE_JAVA := true
 SYSTEMUI_OPTIMIZE_JAVA := true
 
+# Wi-Fi Display, we ship our own WfdCommon
+TARGET_PROVIDES_WFD := true
+
 # Inherit the proprietary files
 $(call inherit-product, vendor/xiaomi/sm8250-common/sm8250-common-vendor.mk)
