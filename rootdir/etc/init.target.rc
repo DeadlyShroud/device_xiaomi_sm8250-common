@@ -148,7 +148,7 @@ on post-fs-data
     chown system system /data/vendor/sensor_log
     chown system system /vendor/etc/sensors/sensor_diag.cfg
     chown system system /dev/ir_spi
-    mkdir /data/vendor/wlan_logs 0777 root shell
+    mkdir /data/vendor/wlan_logs 0770 root wifi
     mkdir /data/vendor/nfc 0770 nfc nfc
     chmod 0644 /dev/elliptic0
     chmod 0644 /dev/elliptic1
