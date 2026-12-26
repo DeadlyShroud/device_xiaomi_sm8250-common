@@ -74,4 +74,8 @@
 
     <!-- Enable concurrent restricted + internet connectivity -->
     <bool name="config_wifiMultiStaRestrictedConcurrencyEnabled" translatable="false">true</bool>
+
+    <!-- Wi-Fi power saving & scan optimizations -->
+    <bool translatable="false" name="config_wifiDisableFirmwareRoamingInIdleMode">true</bool>
+    <bool translatable="false" name="config_wifiEnablePartialInitialScan">true</bool>
 </resources>
