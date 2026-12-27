@@ -104,7 +104,9 @@ import org.lineageos.settings.powertools.PowerToolsAutoBatteryService
 import org.lineageos.settings.powertools.PowerToolsLiveMonitorService
 import org.lineageos.settings.powertools.PowerToolsManager
 import org.lineageos.settings.powertools.PowerToolsProfileIO
+import org.lineageos.settings.powertools.AppCpuControl
 import org.lineageos.settings.touch.ui.components.SegmentedTabBar
+import org.lineageos.settings.touch.ui.components.TouchActionTile
 import org.lineageos.settings.touch.ui.components.TouchSectionCard
 import org.lineageos.settings.touch.ui.components.TouchSliderRow
 import org.lineageos.settings.touch.ui.components.TouchStatusPill
@@ -131,6 +133,7 @@ fun PowerToolsScreen(
     val gpuHistory = remember { mutableStateListOf<Int>() }
     val cpuHistory = remember { mutableStateListOf<Int>() }
     var showResetDialog by remember { mutableStateOf(false) }
+    var showAppCpuControl by remember { mutableStateOf(false) }
 
     var activePreset by remember { mutableStateOf(prefs.getString(PowerToolsManager.PREF_PRESET, PowerToolsManager.PRESET_BALANCED) ?: PowerToolsManager.PRESET_BALANCED) }
     var applyOnBoot by remember { mutableStateOf(prefs.getBoolean(PowerToolsManager.PREF_APPLY_ON_BOOT, false)) }
@@ -330,6 +333,11 @@ fun PowerToolsScreen(
 
     DisposableEffect(Unit) {
         onDispose { mainHandler.removeCallbacksAndMessages(null) }
+    }
+
+    if (showAppCpuControl) {
+        AppCpuControlScreen(onBack = { showAppCpuControl = false })
+        return
     }
 
     Scaffold(
@@ -670,6 +678,18 @@ fun PowerToolsScreen(
 
                 // ---------------- TAB 1: CPU ----------------
                 1 -> {
+                    item {
+                        TouchActionTile(
+                            title = "Per-App CPU & Thread Control",
+                            subtitle = if (AppCpuControl.isEnabled(context)) {
+                                "${AppCpuControl.getAllRules(context).size} app(s) configured"
+                            } else {
+                                "Hybrid cpuset profiles + opt-in thread pinning"
+                            },
+                            icon = Icons.Rounded.DeveloperBoard,
+                            onClick = { showAppCpuControl = true },
+                        )
+                    }
                     item {
                         TouchSectionCard(
                             title = "Scheduler & Core Controls",

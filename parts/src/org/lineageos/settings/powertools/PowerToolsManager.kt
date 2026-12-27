@@ -793,6 +793,7 @@ object PowerToolsManager {
         if (p.getBoolean(PREF_APPLY_ON_BOOT, false)) {
             applySavedSettings(context)
         }
+        AppCpuControl.syncService(context)
     }
 
     fun readLiveMetrics(context: Context): LiveMetrics {

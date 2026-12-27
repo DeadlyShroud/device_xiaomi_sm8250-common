@@ -366,6 +366,10 @@
             android:exported="false" />
 
         <service
+            android:name=".powertools.AppCpuControlService"
+            android:exported="false" />
+
+        <service
             android:name=".powertools.PowerProfileTileService"
             android:exported="true"
             android:icon="@drawable/ic_settings_thermal"

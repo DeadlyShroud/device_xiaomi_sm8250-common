@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import org.lineageos.settings.charge.ChargeController
+import org.lineageos.settings.powertools.AppCpuControl
 import org.lineageos.settings.refreshrate.RefreshUtils
 import org.lineageos.settings.resolution.SmartResolutionUtils
 import org.lineageos.settings.saturation.SaturationController
@@ -37,5 +38,6 @@ class PackageRemovedReceiver : BroadcastReceiver() {
         runCatching { ChargeController.setBypassAppSelected(context, pkg, false) }
         runCatching { SaturationController.setAppDisabled(context, pkg, false) }
         runCatching { SmartResolutionUtils.forgetPackage(context, pkg) }
+        runCatching { AppCpuControl.forgetPackage(context, pkg) }
     }
 }

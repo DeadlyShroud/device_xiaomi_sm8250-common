@@ -135,6 +135,14 @@ service vendor.parts-zram /vendor/bin/init.parts.zram.sh
     disabled
     oneshot
 
+# PowerTools per-app thread affinity helper (SM8250 / POCO F4)
+service vendor.parts-affinity /vendor/bin/init.parts.affinity.sh
+    class main
+    user root
+    group root system
+    disabled
+    oneshot
+
 # PowerTools CPU Cluster triggers (policy0/4/7 - schedutil on 4.19)
 on property:sys.parts.cpu.little.min_frequency=*
     write /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq ${sys.parts.cpu.little.min_frequency}
@@ -163,6 +171,13 @@ on property:sys.parts.cpu.prime_online=*
 
 on property:sys.parts.cpu.bg_cpuset=*
     write /dev/cpuset/background/cpus ${sys.parts.cpu.bg_cpuset}
+
+on property:sys.parts.cpu.top_cpuset=*
+    write /dev/cpuset/top-app/cpus ${sys.parts.cpu.top_cpuset}
+
+on property:sys.parts.affinity.apply=1
+    start vendor.parts-affinity
+    setprop sys.parts.affinity.apply 0
 
 on property:sys.parts.cpu.uclamp=battery
     write /dev/cpuctl/top-app/cpu.uclamp.min 0

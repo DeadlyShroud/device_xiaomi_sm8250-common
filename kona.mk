@@ -388,6 +388,7 @@ PRODUCT_PACKAGES += \
     init.qti.dcvs.sh
 
 PRODUCT_PACKAGES += \
+    init.parts.affinity.sh \
     init.parts.zram.sh \
     init.qcom.power.rc \
     init.qcom.rc \

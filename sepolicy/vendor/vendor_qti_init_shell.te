@@ -11,3 +11,10 @@ allow vendor_qti_init_shell vendor_wifi_vendor_data_file:file r_file_perms;
 
 allow vendor_qti_init_shell proc:dir r_dir_perms;
 allow vendor_qti_init_shell proc:file rw_file_perms;
+
+# PowerTools per-app thread affinity helper
+get_prop(vendor_qti_init_shell, parts_power_prop)
+allow vendor_qti_init_shell appdomain:dir r_dir_perms;
+allow vendor_qti_init_shell appdomain:file r_file_perms;
+allow vendor_qti_init_shell appdomain:process { getsched setsched };
+allow vendor_qti_init_shell self:global_capability_class_set sys_nice;
