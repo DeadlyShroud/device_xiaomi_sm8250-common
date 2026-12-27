@@ -6169,10 +6169,11 @@ function write_irq_affinity() {
 }
 
 # IRQ Tuning
-# kgsl_3d0_irq -> CPU 1
-# msm_drm -> CPU 2
-write_irq_affinity kgsl_3d0_irq 1
-write_irq_affinity msm_drm 2
+# Keep GPU/display IRQs off CPUs 1-2 used by audio-app during VoIP calls.
+# kgsl_3d0_irq -> CPU 3
+# msm_drm -> CPU 0
+write_irq_affinity kgsl_3d0_irq 3
+write_irq_affinity msm_drm 0
 
 # Parse misc partition path and set property
 misc_link=$(ls -l /dev/block/bootdevice/by-name/misc)
