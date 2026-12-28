@@ -5,6 +5,9 @@
 
 package org.lineageos.settings.powertools.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
@@ -31,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -42,15 +46,19 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
@@ -105,6 +113,8 @@ import org.lineageos.settings.powertools.PowerToolsLiveMonitorService
 import org.lineageos.settings.powertools.PowerToolsManager
 import org.lineageos.settings.powertools.PowerToolsProfileIO
 import org.lineageos.settings.powertools.AppCpuControl
+import org.lineageos.settings.powertools.CoreAndFpsMonitor
+import org.lineageos.settings.powertools.SessionRecorder
 import org.lineageos.settings.touch.ui.components.SegmentedTabBar
 import org.lineageos.settings.touch.ui.components.TouchActionTile
 import org.lineageos.settings.touch.ui.components.TouchSectionCard
@@ -147,7 +157,11 @@ fun PowerToolsScreen(
     var hudShowTemp by remember { mutableStateOf(prefs.getBoolean(PowerToolsManager.PREF_HUD_SHOW_TEMP, true)) }
     var hudShowPower by remember { mutableStateOf(prefs.getBoolean(PowerToolsManager.PREF_HUD_SHOW_POWER, true)) }
     var hudShowRam by remember { mutableStateOf(prefs.getBoolean(PowerToolsManager.PREF_HUD_SHOW_RAM, false)) }
+    var hudShowFps by remember { mutableStateOf(prefs.getBoolean(PowerToolsManager.PREF_HUD_SHOW_FPS, true)) }
+    var hudShowCores by remember { mutableStateOf(prefs.getBoolean(PowerToolsManager.PREF_HUD_SHOW_CORES, false)) }
     var hudShowThreads by remember { mutableStateOf(prefs.getBoolean(PowerToolsManager.PREF_HUD_SHOW_THREADS, false)) }
+    var isRecSession by remember { mutableStateOf(SessionRecorder.isRecording) }
+    var lastSummary by remember { mutableStateOf(SessionRecorder.lastSummary) }
     var canOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
 
     // CPU tuning state
@@ -633,12 +647,28 @@ fun PowerToolsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 FilterChip(
+                                    selected = hudShowFps,
+                                    onClick = {
+                                        hudShowFps = !hudShowFps
+                                        prefs.edit().putBoolean(PowerToolsManager.PREF_HUD_SHOW_FPS, hudShowFps).apply()
+                                    },
+                                    label = { Text("FPS") },
+                                )
+                                FilterChip(
                                     selected = hudShowCpu,
                                     onClick = {
                                         hudShowCpu = !hudShowCpu
                                         prefs.edit().putBoolean(PowerToolsManager.PREF_HUD_SHOW_CPU, hudShowCpu).apply()
                                     },
                                     label = { Text("CPU") },
+                                )
+                                FilterChip(
+                                    selected = hudShowCores,
+                                    onClick = {
+                                        hudShowCores = !hudShowCores
+                                        prefs.edit().putBoolean(PowerToolsManager.PREF_HUD_SHOW_CORES, hudShowCores).apply()
+                                    },
+                                    label = { Text("Cores") },
                                 )
                                 FilterChip(
                                     selected = hudShowGpu,
@@ -680,6 +710,109 @@ fun PowerToolsScreen(
                                     },
                                     label = { Text("Threads") },
                                 )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        if (SessionRecorder.isRecording) {
+                                            lastSummary = SessionRecorder.stop(context)
+                                            isRecSession = false
+                                            Toast.makeText(
+                                                context,
+                                                "Session saved (${lastSummary?.sampleCount ?: 0} samples)",
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        } else {
+                                            if (!canOverlay) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "Grant Overlay permission to record in background",
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                                return@FilledTonalButton
+                                            }
+                                            SessionRecorder.start(context)
+                                            isRecSession = true
+                                            if (!hudEnabled) {
+                                                hudEnabled = true
+                                                prefs.edit().putBoolean(PowerToolsManager.PREF_HUD_ENABLED, true).apply()
+                                            }
+                                            PowerToolsLiveMonitorService.syncService(context)
+                                            Toast.makeText(context, "Recording started", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(
+                                        imageVector = if (isRecSession) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (isRecSession) "Stop recording" else "Record session")
+                                }
+                            }
+                            lastSummary?.let { s ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "Last session: ${s.packageName}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = SessionRecorder.formatSummaryText(s),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                    cm?.setPrimaryClip(ClipData.newPlainText("session_summary", SessionRecorder.formatSummaryText(s)))
+                                                    Toast.makeText(context, "Summary copied", Toast.LENGTH_SHORT).show()
+                                                },
+                                            ) {
+                                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Copy")
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val csv = SessionRecorder.readLastCsv()
+                                                    val payload = csv ?: SessionRecorder.formatSummaryText(s)
+                                                    val share = Intent(Intent.ACTION_SEND).apply {
+                                                        type = "text/plain"
+                                                        putExtra(Intent.EXTRA_SUBJECT, "Benchmark_${s.packageName}.csv")
+                                                        putExtra(Intent.EXTRA_TEXT, payload)
+                                                    }
+                                                    runCatching {
+                                                        context.startActivity(Intent.createChooser(share, "Share session CSV"))
+                                                    }
+                                                },
+                                            ) {
+                                                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Share CSV")
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

@@ -117,10 +117,57 @@ class PowerToolsLiveMonitorService : Service() {
         val view = hudView ?: return
         val p = PowerToolsManager.prefs(this)
         val m = PowerToolsManager.readLiveMetrics(this)
+        val showFps = p.getBoolean(PowerToolsManager.PREF_HUD_SHOW_FPS, true)
+        val showCores = p.getBoolean(PowerToolsManager.PREF_HUD_SHOW_CORES, false)
+        val showThreads = p.getBoolean(PowerToolsManager.PREF_HUD_SHOW_THREADS, false)
+        val recording = SessionRecorder.isRecording
+
+        val fps = if (showFps || recording) CoreAndFpsMonitor.readFps() else null
+        val cores = if (showCores || recording) CoreAndFpsMonitor.readPerCoreStats() else null
+
+        val fgPkg = if (showThreads || recording) {
+            ThreadMonitor.getForegroundPackage(excludePackage = packageName)
+        } else {
+            null
+        }
+        val targetPkg = if (!fgPkg.isNullOrEmpty()) {
+            lastThreadPkg = fgPkg
+            fgPkg
+        } else {
+            lastThreadPkg
+        }
+
+        if (recording && fps != null && cores != null) {
+            SessionRecorder.recordSample(this, targetPkg, fps, m, cores)
+        }
+
         val lines = mutableListOf<String>()
 
+        if (recording) {
+            val sec = SessionRecorder.getElapsedSec()
+            lines.add(String.format(Locale.US, "● REC %02d:%02d (%d)", sec / 60, sec % 60, SessionRecorder.getSampleCount()))
+        }
+        if (showFps && fps != null) {
+            if (fps.available) {
+                lines.add(String.format(Locale.US, "FPS %.1f (%.1fms)", fps.fps, fps.frameTimeMs))
+            } else {
+                lines.add("FPS N/A")
+            }
+        }
         if (p.getBoolean(PowerToolsManager.PREF_HUD_SHOW_CPU, true)) {
             lines.add("CPU ${m.littleMhz}/${m.bigMhz}/${m.primeMhz} MHz")
+        }
+        if (showCores && cores != null) {
+            val l = (0..3).joinToString(" ") { c ->
+                val s = cores[c]
+                String.format(Locale.US, "C%d:%2d%%", c, s.usagePct)
+            }
+            val bp = (4..7).joinToString(" ") { c ->
+                val s = cores[c]
+                if (s.online) String.format(Locale.US, "C%d:%2d%%", c, s.usagePct) else "C$c:off"
+            }
+            lines.add("$l (${m.littleMhz})")
+            lines.add("$bp (${m.bigMhz}/${m.primeMhz})")
         }
         if (p.getBoolean(PowerToolsManager.PREF_HUD_SHOW_GPU, true)) {
             lines.add("GPU ${m.gpuMhz} MHz (${m.gpuBusyPct}%)")
@@ -135,30 +182,21 @@ class PowerToolsLiveMonitorService : Service() {
         if (p.getBoolean(PowerToolsManager.PREF_HUD_SHOW_RAM, false)) {
             lines.add("RAM ${m.ramUsedMb}/${m.ramTotalMb}M  Z ${m.zramUsedMb}M")
         }
-        if (p.getBoolean(PowerToolsManager.PREF_HUD_SHOW_THREADS, false)) {
-            val fgPkg = ThreadMonitor.getForegroundPackage(excludePackage = packageName)
-            val targetPkg = if (!fgPkg.isNullOrEmpty()) {
-                lastThreadPkg = fgPkg
-                fgPkg
-            } else {
-                lastThreadPkg
-            }
-            if (targetPkg.isNotEmpty()) {
-                val snap = ThreadMonitor.readSnapshot(targetPkg)
-                val shortPkg = if (targetPkg.length > 22) targetPkg.substringAfterLast('.') else targetPkg
-                if (snap.pid > 0 && snap.threads.isNotEmpty()) {
-                    lines.add("── $shortPkg (${snap.pid}) ──")
-                    snap.threads.take(6).forEach { t ->
-                        val name = if (t.name.length > 13) t.name.take(13) else t.name.padEnd(13)
-                        val pct = String.format(Locale.US, "%3.0f%%", t.cpuPct)
-                        val tag = ThreadMonitor.clusterTag(t.core)
-                        lines.add("C${t.core}$tag $name [${t.mask}]$pct")
-                    }
-                } else {
-                    lines.add("── $shortPkg (sampling…) ──")
+        if (showThreads && targetPkg.isNotEmpty()) {
+            val snap = ThreadMonitor.readSnapshot(targetPkg)
+            val shortPkg = if (targetPkg.length > 22) targetPkg.substringAfterLast('.') else targetPkg
+            if (snap.pid > 0 && snap.threads.isNotEmpty()) {
+                lines.add("── $shortPkg (${snap.pid}) ──")
+                snap.threads.take(6).forEach { t ->
+                    val name = if (t.name.length > 13) t.name.take(13) else t.name.padEnd(13)
+                    val pct = String.format(Locale.US, "%3.0f%%", t.cpuPct)
+                    val tag = ThreadMonitor.clusterTag(t.core)
+                    lines.add("C${t.core}$tag $name [${t.mask}]$pct")
                 }
-                ThreadMonitor.requestRefresh(targetPkg)
+            } else {
+                lines.add("── $shortPkg (sampling…) ──")
             }
+            ThreadMonitor.requestRefresh(targetPkg)
         }
 
         view.text = if (lines.isEmpty()) "HUD active" else lines.joinToString("\n")

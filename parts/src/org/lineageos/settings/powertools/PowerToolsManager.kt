@@ -55,6 +55,8 @@ object PowerToolsManager {
     const val PREF_HUD_SHOW_TEMP = "pt_hud_show_temp"
     const val PREF_HUD_SHOW_POWER = "pt_hud_show_power"
     const val PREF_HUD_SHOW_RAM = "pt_hud_show_ram"
+    const val PREF_HUD_SHOW_FPS = "pt_hud_show_fps"
+    const val PREF_HUD_SHOW_CORES = "pt_hud_show_cores"
     const val PREF_HUD_SHOW_THREADS = "pt_hud_show_threads"
 
     // CPU keys
