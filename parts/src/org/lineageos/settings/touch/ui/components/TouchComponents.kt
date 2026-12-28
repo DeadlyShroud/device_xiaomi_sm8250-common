@@ -189,7 +189,6 @@ fun TouchSwitchRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
             .clickable(enabled = enabled) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onCheckedChange(!checked)
@@ -506,7 +505,7 @@ fun SegmentedTabBar(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelect(index)
                         }
-                        .padding(vertical = 10.dp),
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
