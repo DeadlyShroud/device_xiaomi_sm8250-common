@@ -24,7 +24,7 @@ object AppCpuControl {
     private const val KEY_ENABLED = "master_enabled"
     private const val KEY_RULES = "rules_json"
 
-    const val MAX_THREAD_RULES = 8
+    const val MAX_THREAD_RULES = 16
 
     // Per-app cpuset + uclamp profiles
     const val PROFILE_DEFAULT = "default"
@@ -265,6 +265,137 @@ object AppCpuControl {
             .filter { it.isNotEmpty() }
             .joinToString(",")
             .take(80) // Leave room for ":ff" inside Android's 91-char property limit
+
+    data class ImportResult(
+        val appsUpdated: Int,
+        val rulesImported: Int,
+        val skippedLines: Int,
+    )
+
+    data class ParsedConfig(
+        val rulesByPkg: Map<String, List<ThreadRule>>,
+        val skippedLines: Int,
+    )
+
+    /**
+     * Parses core specs such as "6-7", "0-3,7", "4", or hex "0xf0" into a 2-char hex mask.
+     */
+    @JvmStatic
+    fun parseCoresSpec(raw: String): String? {
+        val spec = raw.trim().lowercase()
+        if (spec.isEmpty()) return null
+        if (spec.startsWith("0x")) {
+            val hex = spec.removePrefix("0x").filter { it in '0'..'9' || it in 'a'..'f' }
+            val value = hex.toIntOrNull(16)?.and(0xff) ?: return null
+            if (value == 0) return null
+            return value.toString(16).padStart(2, '0')
+        }
+        val cores = mutableSetOf<Int>()
+        for (token in spec.split(",")) {
+            val t = token.trim()
+            if (t.isEmpty()) continue
+            if (t.contains("-")) {
+                val bounds = t.split("-", limit = 2)
+                val start = bounds[0].trim().toIntOrNull() ?: return null
+                val end = bounds[1].trim().toIntOrNull() ?: return null
+                if (start !in 0..7 || end !in 0..7) return null
+                val lo = minOf(start, end)
+                val hi = maxOf(start, end)
+                for (c in lo..hi) cores.add(c)
+            } else {
+                val core = t.toIntOrNull() ?: return null
+                if (core !in 0..7) return null
+                cores.add(core)
+            }
+        }
+        if (cores.isEmpty()) return null
+        return coresToMask(cores)
+    }
+
+    /**
+     * Parses Scene / AppOpt style lines:
+     *   com.pubg.imobile{RenderThread*}=5-6
+     * When [defaultPkg] is provided, also accepts shorthand:
+     *   {RenderThread*}=5-6   or   RenderThread*=5-6
+     */
+    @JvmStatic
+    fun parseConfigLines(text: String, defaultPkg: String? = null): ParsedConfig {
+        val map = linkedMapOf<String, MutableList<ThreadRule>>()
+        var skipped = 0
+        for (rawLine in text.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith("//")) continue
+            val eqIdx = line.lastIndexOf('=')
+            if (eqIdx <= 0 || eqIdx >= line.lastIndex) {
+                skipped++
+                continue
+            }
+            val lhs = line.substring(0, eqIdx).trim()
+            val rhs = line.substring(eqIdx + 1).trim()
+            val mask = parseCoresSpec(rhs)
+            if (mask == null) {
+                skipped++
+                continue
+            }
+
+            val openIdx = lhs.indexOf('{')
+            val closeIdx = lhs.lastIndexOf('}')
+            val pkg: String
+            val patternRaw: String
+            if (openIdx >= 0 && closeIdx > openIdx) {
+                val parsedPkg = sanitizePackage(lhs.substring(0, openIdx).trim())
+                pkg = parsedPkg.ifEmpty { defaultPkg?.let { sanitizePackage(it) } ?: "" }
+                patternRaw = lhs.substring(openIdx + 1, closeIdx)
+            } else if (defaultPkg != null) {
+                pkg = sanitizePackage(defaultPkg)
+                patternRaw = lhs
+            } else {
+                skipped++
+                continue
+            }
+
+            val pattern = sanitizePattern(patternRaw)
+            if (pkg.isEmpty() || pattern.isEmpty()) {
+                skipped++
+                continue
+            }
+
+            val list = map.getOrPut(pkg) { mutableListOf() }
+            if (list.size < MAX_THREAD_RULES) {
+                list.add(ThreadRule(pattern = pattern, mask = mask))
+            } else {
+                skipped++
+            }
+        }
+        return ParsedConfig(rulesByPkg = map, skippedLines = skipped)
+    }
+
+    @JvmStatic
+    fun importConfigLines(context: Context, text: String, defaultPkg: String? = null): ImportResult {
+        val parsed = parseConfigLines(text, defaultPkg)
+        if (parsed.rulesByPkg.isEmpty()) {
+            return ImportResult(0, 0, parsed.skippedLines)
+        }
+        var totalRules = 0
+        parsed.rulesByPkg.forEach { (pkg, newRules) ->
+            val existing = getRule(context, pkg)
+            saveRule(
+                context,
+                existing.copy(
+                    threadPinEnabled = true,
+                    threadRules = newRules.take(MAX_THREAD_RULES),
+                ),
+            )
+            totalRules += newRules.size
+        }
+        return ImportResult(parsed.rulesByPkg.size, totalRules, parsed.skippedLines)
+    }
+
+    @JvmStatic
+    fun exportRuleLines(rule: AppCpuRule): String =
+        rule.threadRules.joinToString("\n") { tr ->
+            "${rule.packageName}{${tr.pattern}}=${formatCoresSummary(tr.mask)}"
+        }
 
     private fun sanitizePackage(pkg: String): String =
         pkg.filter { it.isLetterOrDigit() || it == '.' || it == '_' }

@@ -5,12 +5,16 @@
 
 package org.lineageos.settings.powertools.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -34,11 +38,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -113,6 +119,7 @@ fun AppCpuControlScreen(
     var search by remember { mutableStateOf("") }
     var filterTab by remember { mutableIntStateOf(0) } // 0=All, 1=Games, 2=Configured
     var editingApp by remember { mutableStateOf<AppEntry?>(null) }
+    var showImportDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         apps = withContext(Dispatchers.IO) {
@@ -189,6 +196,19 @@ fun AppCpuControlScreen(
                             AppCpuControl.setEnabled(context, it)
                         },
                     )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { showImportDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Upload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Import config (pkg{Thread*}=cores)")
+                    }
                 }
             }
 
@@ -327,6 +347,27 @@ fun AppCpuControlScreen(
             },
         )
     }
+
+    if (showImportDialog) {
+        ConfigImportDialog(
+            defaultPkg = null,
+            onDismiss = { showImportDialog = false },
+            onImport = { text ->
+                val res = AppCpuControl.importConfigLines(context, text, defaultPkg = null)
+                if (res.appsUpdated > 0) {
+                    rules = AppCpuControl.getAllRules(context)
+                    val msg = buildString {
+                        append("Imported ${res.rulesImported} rule(s) for ${res.appsUpdated} app(s)")
+                        if (res.skippedLines > 0) append(" (${res.skippedLines} skipped)")
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "No valid rules found", Toast.LENGTH_SHORT).show()
+                }
+                showImportDialog = false
+            },
+        )
+    }
 }
 
 @Composable
@@ -336,11 +377,13 @@ private fun AppCpuRuleDialog(
     onDismiss: () -> Unit,
     onSave: (AppCpuControl.AppCpuRule) -> Unit,
 ) {
+    val context = LocalContext.current
     var profile by remember(initial) { mutableStateOf(initial.profile) }
     var pinEnabled by remember(initial) { mutableStateOf(initial.threadPinEnabled) }
     var threadRules by remember(initial) { mutableStateOf(initial.threadRules) }
     var workerLittle by remember(initial) { mutableStateOf(initial.workerLittleOnly) }
     var editingRuleIndex by remember(initial) { mutableStateOf<Int?>(null) } // -1 = new rule
+    var showAppImport by remember(initial) { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -414,10 +457,45 @@ private fun AppCpuRuleDialog(
                         }
                     }
 
-                    Text(
-                        text = "Thread rules (${threadRules.size}/${AppCpuControl.MAX_THREAD_RULES})",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Thread rules (${threadRules.size}/${AppCpuControl.MAX_THREAD_RULES})",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        Row {
+                            IconButton(
+                                onClick = { showAppImport = true },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Upload,
+                                    contentDescription = "Paste config",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    val exported = AppCpuControl.exportRuleLines(
+                                        initial.copy(threadRules = threadRules),
+                                    )
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("cpu_rules", exported))
+                                    Toast.makeText(context, "Copied ${threadRules.size} rule(s)", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ContentCopy,
+                                    contentDescription = "Copy config",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
 
                     threadRules.forEachIndexed { idx, rule ->
                         Surface(
@@ -549,6 +627,91 @@ private fun AppCpuRuleDialog(
             },
         )
     }
+
+    if (showAppImport) {
+        ConfigImportDialog(
+            defaultPkg = app.packageName,
+            onDismiss = { showAppImport = false },
+            onImport = { text ->
+                val parsed = AppCpuControl.parseConfigLines(text, defaultPkg = app.packageName)
+                val imported = parsed.rulesByPkg[app.packageName]
+                    ?: parsed.rulesByPkg.values.flatten().take(AppCpuControl.MAX_THREAD_RULES)
+                if (imported.isNotEmpty()) {
+                    threadRules = imported.take(AppCpuControl.MAX_THREAD_RULES)
+                    pinEnabled = true
+                    Toast.makeText(context, "Loaded ${threadRules.size} rule(s)", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "No valid rules found", Toast.LENGTH_SHORT).show()
+                }
+                showAppImport = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun ConfigImportDialog(
+    defaultPkg: String?,
+    onDismiss: () -> Unit,
+    onImport: (String) -> Unit,
+) {
+    var text by remember { mutableStateOf("") }
+    val preview = remember(text, defaultPkg) {
+        if (text.isBlank()) null else AppCpuControl.parseConfigLines(text, defaultPkg)
+    }
+    val validCount = preview?.rulesByPkg?.values?.sumOf { it.size } ?: 0
+    val appCount = preview?.rulesByPkg?.size ?: 0
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Import Thread Config") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = if (defaultPkg == null) {
+                        "Paste lines like:\ncom.pubg.imobile{Thread-*}=6-7\ncom.pubg.imobile{RenderThread*}=5-6"
+                    } else {
+                        "Paste lines for $defaultPkg:\n{RenderThread*}=5-6  or  RenderThread*=5-6"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Config lines") },
+                    minLines = 5,
+                    maxLines = 10,
+                )
+                if (preview != null) {
+                    val skipped = preview.skippedLines
+                    Text(
+                        text = buildString {
+                            append("Detected $validCount rule(s) across $appCount app(s)")
+                            if (skipped > 0) append(" • $skipped invalid line(s)")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (validCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = validCount > 0,
+                onClick = { onImport(text) },
+            ) {
+                Text("Import")
+            }
+        },
+    )
 }
 
 @Composable

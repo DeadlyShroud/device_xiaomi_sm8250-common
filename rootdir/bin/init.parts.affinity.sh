@@ -22,12 +22,12 @@ if [ -n "$worker_mask" ]; then
     esac
 fi
 
-# Validate rule count (1..8)
+# Validate rule count (1..16)
 case "$count" in
     ""|*[!0-9]*) exit 0 ;;
 esac
 [ "$count" -ge 1 ] 2>/dev/null || exit 0
-[ "$count" -le 8 ] 2>/dev/null || count=8
+[ "$count" -le 16 ] 2>/dev/null || count=16
 
 lower() {
     echo "$1" | tr 'A-Z' 'a-z'
@@ -70,6 +70,9 @@ match_patterns() {
     IFS=','
     for pat in $plist; do
         IFS=$p_ifs
+        # Strip leading/trailing wildcards so e.g. RenderThread* matches RenderThread-1
+        pat=${pat#\*}
+        pat=${pat%\*}
         [ -z "$pat" ] && continue
         case "$tname" in
             *"$pat"*) return 0 ;;
