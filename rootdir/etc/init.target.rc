@@ -463,6 +463,8 @@ on property:sys.boot_completed=1
 on property:sys.boot_completed=1
     # Only owner can acces this node
     chmod 440 /proc/net/unix
+    # Relax vmstat_update timer from 1 Hz to 0.1 Hz to cut idle wakeups
+    write /proc/sys/vm/stat_interval 10
 
 on property:persist.vendor.net.doxlat=false
     setprop persist.vendor.net.doxlat true
