@@ -10,11 +10,12 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.SystemProperties
 import android.os.UserHandle
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Hybrid per-app CPU core control (Option B: top-app cpuset + uclamp profile)
- * and opt-in per-thread CPU core pinning (Option A: taskset via vendor init helper)
+ * Per-app CPU core control (top-app cpuset + uclamp profile) and opt-in
+ * multi-rule per-thread CPU core pinning (taskset via vendor init helper)
  * for SM8250 (0-3 Little / 4-6 Big / 7 Prime).
  */
 object AppCpuControl {
@@ -23,19 +24,16 @@ object AppCpuControl {
     private const val KEY_ENABLED = "master_enabled"
     private const val KEY_RULES = "rules_json"
 
-    // Option B: Per-app cpuset + uclamp profiles
+    const val MAX_THREAD_RULES = 8
+
+    // Per-app cpuset + uclamp profiles
     const val PROFILE_DEFAULT = "default"
     const val PROFILE_BATTERY = "battery"         // top-app 0-3, uclamp battery
     const val PROFILE_BALANCED = "balanced"       // top-app 0-6, uclamp default
     const val PROFILE_GAMING = "gaming"           // top-app 0-7, uclamp performance
     const val PROFILE_PERFORMANCE = "performance" // top-app 4-7, uclamp performance
 
-    // Option A: Common game thread presets (case-insensitive substring match)
-    const val THREADS_GAME_DEFAULT = "UnityMain,GameThread,RenderThread,Unreal,NativeThread,GLThread"
-    const val THREADS_UNITY = "UnityMain,UnityGfxDevice,RenderThread"
-    const val THREADS_UNREAL = "GameThread,RenderThread,RHIThread"
-    const val THREADS_ALL = "*"
-
+    // Common core masks (SM8250: 0-3 Little, 4-6 Big, 7 Prime)
     const val MASK_LITTLE = "0f"     // 0-3
     const val MASK_BIG = "70"        // 4-6
     const val MASK_PRIME = "80"      // 7
@@ -43,13 +41,40 @@ object AppCpuControl {
     const val MASK_NO_PRIME = "7f"   // 0-6
     const val MASK_ALL = "ff"        // 0-7
 
+    // Multi-rule thread pinning templates (first match wins)
+    val TEMPLATE_GAME: List<ThreadRule> = listOf(
+        ThreadRule(pattern = "UnityMain,GameThread", mask = MASK_PRIME),
+        ThreadRule(pattern = "RenderThread,RHIThread,GLThread", mask = MASK_BIG),
+        ThreadRule(pattern = "Job.Worker,AudioTrack", mask = MASK_LITTLE),
+    )
+
+    val TEMPLATE_UNITY: List<ThreadRule> = listOf(
+        ThreadRule(pattern = "UnityMain", mask = MASK_PRIME),
+        ThreadRule(pattern = "UnityGfxDevice,RenderThread", mask = MASK_BIG),
+        ThreadRule(pattern = "Job.Worker,UnityPreload,Audio", mask = MASK_LITTLE),
+    )
+
+    val TEMPLATE_UNREAL: List<ThreadRule> = listOf(
+        ThreadRule(pattern = "GameThread", mask = MASK_PRIME),
+        ThreadRule(pattern = "RenderThread,RHIThread", mask = MASK_BIG),
+        ThreadRule(pattern = "TaskGraph,Audio", mask = MASK_LITTLE),
+    )
+
+    val TEMPLATE_ALL_BIG_PRIME: List<ThreadRule> = listOf(
+        ThreadRule(pattern = "*", mask = MASK_BIG_PRIME),
+    )
+
+    data class ThreadRule(
+        val pattern: String,
+        val mask: String = MASK_BIG_PRIME,
+    )
+
     data class AppCpuRule(
         val packageName: String,
         val profile: String = PROFILE_DEFAULT,
         val threadPinEnabled: Boolean = false,
-        val targetMask: String = MASK_BIG_PRIME,
+        val threadRules: List<ThreadRule> = TEMPLATE_GAME,
         val workerLittleOnly: Boolean = false,
-        val threadPatterns: String = THREADS_GAME_DEFAULT,
     ) {
         fun isDefault(): Boolean = profile == PROFILE_DEFAULT && !threadPinEnabled
 
@@ -68,6 +93,9 @@ object AppCpuControl {
             PROFILE_PERFORMANCE -> "Perf"
             else -> "Default"
         }
+
+        fun summaryLine(): String =
+            threadRules.joinToString(", ") { "${it.pattern}→${formatCoresSummary(it.mask)}" }
     }
 
     private fun prefs(context: Context): SharedPreferences =
@@ -96,13 +124,32 @@ object AppCpuControl {
             while (keys.hasNext()) {
                 val pkg = keys.next()
                 val obj = root.optJSONObject(pkg) ?: continue
+                val parsedRules = mutableListOf<ThreadRule>()
+                val arr = obj.optJSONArray("rules")
+                if (arr != null) {
+                    for (i in 0 until arr.length().coerceAtMost(MAX_THREAD_RULES)) {
+                        val rObj = arr.optJSONObject(i) ?: continue
+                        val pat = sanitizePattern(rObj.optString("p", ""))
+                        if (pat.isNotEmpty()) {
+                            parsedRules.add(ThreadRule(pat, sanitizeMask(rObj.optString("m", MASK_BIG_PRIME))))
+                        }
+                    }
+                } else {
+                    // Migrate legacy single-mask rule format
+                    val legacyThreads = sanitizePattern(obj.optString("threads", ""))
+                    if (legacyThreads.isNotEmpty()) {
+                        parsedRules.add(
+                            ThreadRule(legacyThreads, sanitizeMask(obj.optString("mask", MASK_BIG_PRIME))),
+                        )
+                    }
+                }
+
                 val rule = AppCpuRule(
                     packageName = pkg,
                     profile = obj.optString("profile", PROFILE_DEFAULT),
                     threadPinEnabled = obj.optBoolean("pin", false),
-                    targetMask = sanitizeMask(obj.optString("mask", MASK_BIG_PRIME)),
+                    threadRules = if (parsedRules.isNotEmpty()) parsedRules else TEMPLATE_GAME,
                     workerLittleOnly = obj.optBoolean("workerLittle", false),
-                    threadPatterns = sanitizeThreads(obj.optString("threads", THREADS_GAME_DEFAULT)),
                 )
                 if (!rule.isDefault()) {
                     result[pkg] = rule
@@ -122,9 +169,12 @@ object AppCpuControl {
         if (rule.isDefault()) {
             map.remove(rule.packageName)
         } else {
+            val cleanedRules = rule.threadRules
+                .map { ThreadRule(sanitizePattern(it.pattern), sanitizeMask(it.mask)) }
+                .filter { it.pattern.isNotEmpty() }
+                .take(MAX_THREAD_RULES)
             map[rule.packageName] = rule.copy(
-                targetMask = sanitizeMask(rule.targetMask),
-                threadPatterns = sanitizeThreads(rule.threadPatterns),
+                threadRules = if (cleanedRules.isNotEmpty()) cleanedRules else TEMPLATE_GAME,
             )
         }
         persistMap(context, map)
@@ -142,12 +192,22 @@ object AppCpuControl {
     private fun persistMap(context: Context, map: Map<String, AppCpuRule>) {
         val root = JSONObject()
         map.forEach { (pkg, rule) ->
+            val arr = JSONArray()
+            rule.threadRules.take(MAX_THREAD_RULES).forEach { tr ->
+                val pat = sanitizePattern(tr.pattern)
+                if (pat.isNotEmpty()) {
+                    arr.put(
+                        JSONObject()
+                            .put("p", pat)
+                            .put("m", sanitizeMask(tr.mask)),
+                    )
+                }
+            }
             val obj = JSONObject()
                 .put("profile", rule.profile)
                 .put("pin", rule.threadPinEnabled)
-                .put("mask", sanitizeMask(rule.targetMask))
                 .put("workerLittle", rule.workerLittleOnly)
-                .put("threads", sanitizeThreads(rule.threadPatterns))
+                .put("rules", arr)
             root.put(pkg, obj)
         }
         prefs(context).edit().putString(KEY_RULES, root.toString()).apply()
@@ -199,13 +259,12 @@ object AppCpuControl {
         return safe.toString(16).padStart(2, '0')
     }
 
-    fun sanitizeThreads(raw: String): String {
-        val cleaned = raw.split(",")
+    fun sanitizePattern(raw: String): String =
+        raw.split(",")
             .map { part -> part.trim().filter { it.isLetterOrDigit() || it in "_.-*" } }
             .filter { it.isNotEmpty() }
             .joinToString(",")
-        return cleaned.ifEmpty { THREADS_GAME_DEFAULT }
-    }
+            .take(80) // Leave room for ":ff" inside Android's 91-char property limit
 
     private fun sanitizePackage(pkg: String): String =
         pkg.filter { it.isLetterOrDigit() || it == '.' || it == '_' }
@@ -233,13 +292,24 @@ object AppCpuControl {
         if (!rule.threadPinEnabled) return
         val pkg = sanitizePackage(rule.packageName)
         if (pkg.isEmpty()) return
-        val mask = sanitizeMask(rule.targetMask)
-        val threads = sanitizeThreads(rule.threadPatterns)
+        val activeRules = rule.threadRules
+            .map { ThreadRule(sanitizePattern(it.pattern), sanitizeMask(it.mask)) }
+            .filter { it.pattern.isNotEmpty() }
+            .take(MAX_THREAD_RULES)
         val workerMask = if (rule.workerLittleOnly) MASK_LITTLE else ""
+        if (activeRules.isEmpty() && workerMask.isEmpty()) return
+
         runCatching {
             SystemProperties.set("sys.parts.affinity.pkg", pkg)
-            SystemProperties.set("sys.parts.affinity.mask", mask)
-            SystemProperties.set("sys.parts.affinity.threads", threads)
+            SystemProperties.set("sys.parts.affinity.count", activeRules.size.toString())
+            for (i in 0 until MAX_THREAD_RULES) {
+                val value = if (i < activeRules.size) {
+                    "${activeRules[i].pattern}:${activeRules[i].mask}"
+                } else {
+                    ""
+                }
+                SystemProperties.set("sys.parts.affinity.r$i", value)
+            }
             SystemProperties.set("sys.parts.affinity.worker_mask", workerMask)
             SystemProperties.set("sys.parts.affinity.apply", "1")
         }

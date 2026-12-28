@@ -31,8 +31,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Search
@@ -44,6 +46,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -172,8 +175,8 @@ fun AppCpuControlScreen(
         ) {
             item {
                 TouchSectionCard(
-                    title = "Hybrid CPU & Thread Control",
-                    subtitle = "Per-app cpuset/uclamp profiles + opt-in thread pinning (SM8250: 0-3 Little, 4-6 Big, 7 Prime)",
+                    title = "CPU & Thread Control",
+                    subtitle = "Per-app cpuset/uclamp profiles + per-thread CPU core rules (0-3 Little, 4-6 Big, 7 Prime)",
                     icon = Icons.Rounded.DeveloperBoard,
                 ) {
                     TouchSwitchRow(
@@ -284,7 +287,7 @@ fun AppCpuControlScreen(
                                 )
                                 if (rule != null && rule.threadPinEnabled) {
                                     Text(
-                                        text = "Pin: ${AppCpuControl.formatCoresSummary(rule.targetMask)} • ${rule.threadPatterns}",
+                                        text = "${rule.threadRules.size} rule(s) • ${rule.summaryLine()}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         maxLines = 1,
@@ -335,9 +338,9 @@ private fun AppCpuRuleDialog(
 ) {
     var profile by remember(initial) { mutableStateOf(initial.profile) }
     var pinEnabled by remember(initial) { mutableStateOf(initial.threadPinEnabled) }
-    var selectedCores by remember(initial) { mutableStateOf(AppCpuControl.maskToCores(initial.targetMask)) }
+    var threadRules by remember(initial) { mutableStateOf(initial.threadRules) }
     var workerLittle by remember(initial) { mutableStateOf(initial.workerLittleOnly) }
-    var threads by remember(initial) { mutableStateOf(initial.threadPatterns) }
+    var editingRuleIndex by remember(initial) { mutableStateOf<Int?>(null) } // -1 = new rule
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -356,7 +359,7 @@ private fun AppCpuRuleDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "CPU Profile (Option B — safe default)",
+                    text = "CPU Profile (Recommended)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -382,15 +385,15 @@ private fun AppCpuRuleDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                 TouchSwitchRow(
-                    title = "Advanced Thread Pinning (Option A)",
-                    summary = "Pin matching threads to specific CPU cores",
+                    title = "Advanced Thread Pinning",
+                    summary = "Map different thread names to different CPU cores (first match wins)",
                     checked = pinEnabled,
                     onCheckedChange = { pinEnabled = it },
                 )
 
                 if (pinEnabled) {
                     Text(
-                        text = "Core presets (${AppCpuControl.formatCoresSummary(AppCpuControl.coresToMask(selectedCores))})",
+                        text = "Quick templates",
                         style = MaterialTheme.typography.labelLarge,
                     )
                     Row(
@@ -398,118 +401,319 @@ private fun AppCpuRuleDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         listOf(
-                            "4-7" to AppCpuControl.MASK_BIG_PRIME,
-                            "7" to AppCpuControl.MASK_PRIME,
-                            "4-6" to AppCpuControl.MASK_BIG,
-                            "0-6" to AppCpuControl.MASK_NO_PRIME,
-                            "0-3" to AppCpuControl.MASK_LITTLE,
-                            "0-7" to AppCpuControl.MASK_ALL,
-                        ).forEach { (label, mask) ->
-                            val curMask = AppCpuControl.coresToMask(selectedCores)
+                            "Game" to AppCpuControl.TEMPLATE_GAME,
+                            "Unity" to AppCpuControl.TEMPLATE_UNITY,
+                            "Unreal" to AppCpuControl.TEMPLATE_UNREAL,
+                            "All → 4-7" to AppCpuControl.TEMPLATE_ALL_BIG_PRIME,
+                        ).forEach { (label, template) ->
                             FilterChip(
-                                selected = curMask == mask,
-                                onClick = { selectedCores = AppCpuControl.maskToCores(mask) },
+                                selected = threadRules == template,
+                                onClick = { threadRules = template },
                                 label = { Text(label) },
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        (0..7).forEach { core ->
-                            val tag = when (core) {
-                                in 0..3 -> "L$core"
-                                in 4..6 -> "B$core"
-                                else -> "P7"
-                            }
-                            FilterChip(
-                                selected = core in selectedCores,
-                                onClick = {
-                                    val next = selectedCores.toMutableSet()
-                                    if (core in next && next.size > 1) {
-                                        next.remove(core)
-                                    } else {
-                                        next.add(core)
-                                    }
-                                    selectedCores = next
-                                },
-                                label = { Text(tag) },
                             )
                         }
                     }
 
                     Text(
-                        text = "Thread presets",
+                        text = "Thread rules (${threadRules.size}/${AppCpuControl.MAX_THREAD_RULES})",
                         style = MaterialTheme.typography.labelLarge,
                     )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        listOf(
-                            "Game" to AppCpuControl.THREADS_GAME_DEFAULT,
-                            "Unity" to AppCpuControl.THREADS_UNITY,
-                            "Unreal" to AppCpuControl.THREADS_UNREAL,
-                            "All (*)" to AppCpuControl.THREADS_ALL,
-                        ).forEach { (label, preset) ->
-                            FilterChip(
-                                selected = threads == preset,
-                                onClick = { threads = preset },
-                                label = { Text(label) },
-                            )
+
+                    threadRules.forEachIndexed { idx, rule ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { editingRuleIndex = idx },
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = rule.pattern,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "CPU cores ${AppCpuControl.formatCoresSummary(rule.mask)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        threadRules = threadRules.filterIndexed { i, _ -> i != idx }
+                                    },
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Remove rule",
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    OutlinedTextField(
-                        value = threads,
-                        onValueChange = { threads = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Thread names (comma-separated)") },
-                        singleLine = true,
-                    )
+                    if (threadRules.size < AppCpuControl.MAX_THREAD_RULES) {
+                        OutlinedButton(
+                            onClick = { editingRuleIndex = -1 },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Add thread rule")
+                        }
+                    }
 
                     TouchSwitchRow(
-                        title = "Keep other threads on Little (0-3)",
-                        summary = "Can reduce heat, but may hurt FPS if a heavy thread is unmatched",
+                        title = "Other threads on Little (0-3)",
+                        summary = "Fallback for unmatched threads (may hurt FPS if a heavy thread isn't listed)",
                         checked = workerLittle,
                         onCheckedChange = { workerLittle = it },
                     )
                 }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = {
+                            onSave(AppCpuControl.AppCpuRule(packageName = app.packageName))
+                        },
+                    ) {
+                        Text("Reset")
+                    }
+                    Row {
+                        TextButton(onClick = onDismiss) {
+                            Text("Cancel")
+                        }
+                        TextButton(
+                            onClick = {
+                                onSave(
+                                    AppCpuControl.AppCpuRule(
+                                        packageName = app.packageName,
+                                        profile = profile,
+                                        threadPinEnabled = pinEnabled,
+                                        threadRules = threadRules,
+                                        workerLittleOnly = workerLittle,
+                                    ),
+                                )
+                            },
+                        ) {
+                            Text("Save")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+    )
+
+    val ruleIdx = editingRuleIndex
+    if (ruleIdx != null) {
+        val existing = if (ruleIdx >= 0 && ruleIdx < threadRules.size) {
+            threadRules[ruleIdx]
+        } else {
+            AppCpuControl.ThreadRule(pattern = "", mask = AppCpuControl.MASK_BIG_PRIME)
+        }
+        ThreadRuleEditorDialog(
+            isNew = ruleIdx < 0,
+            initial = existing,
+            onDismiss = { editingRuleIndex = null },
+            onSave = { updated ->
+                val list = threadRules.toMutableList()
+                if (ruleIdx >= 0 && ruleIdx < list.size) {
+                    list[ruleIdx] = updated
+                } else if (list.size < AppCpuControl.MAX_THREAD_RULES) {
+                    list.add(updated)
+                }
+                threadRules = list
+                editingRuleIndex = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun ThreadRuleEditorDialog(
+    isNew: Boolean,
+    initial: AppCpuControl.ThreadRule,
+    onDismiss: () -> Unit,
+    onSave: (AppCpuControl.ThreadRule) -> Unit,
+) {
+    var pattern by remember(initial) { mutableStateOf(initial.pattern) }
+    var selectedCores by remember(initial) { mutableStateOf(AppCpuControl.maskToCores(initial.mask)) }
+    val curMask = AppCpuControl.coresToMask(selectedCores)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isNew) "Add Thread Rule" else "Edit Thread Rule") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = pattern,
+                    onValueChange = { pattern = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Thread name(s), comma-separated") },
+                    placeholder = { Text("e.g. UnityMain,GameThread") },
+                    singleLine = true,
+                )
+
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        "UnityMain",
+                        "GameThread",
+                        "RenderThread",
+                        "RHIThread",
+                        "Job.Worker",
+                        "AudioTrack",
+                        "*",
+                    ).forEach { chip ->
+                        FilterChip(
+                            selected = pattern.split(",").map { it.trim() }.contains(chip),
+                            onClick = {
+                                if (chip == "*") {
+                                    pattern = "*"
+                                } else {
+                                    val parts = pattern.split(",")
+                                        .map { it.trim() }
+                                        .filter { it.isNotEmpty() && it != "*" }
+                                        .toMutableList()
+                                    if (chip in parts) parts.remove(chip) else parts.add(chip)
+                                    pattern = parts.joinToString(",")
+                                }
+                            },
+                            label = { Text(chip) },
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                Text(
+                    text = "CPU cores (${AppCpuControl.formatCoresSummary(curMask)})",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        "4-7" to AppCpuControl.MASK_BIG_PRIME,
+                        "7" to AppCpuControl.MASK_PRIME,
+                        "4-6" to AppCpuControl.MASK_BIG,
+                        "0-6" to AppCpuControl.MASK_NO_PRIME,
+                        "0-3" to AppCpuControl.MASK_LITTLE,
+                        "0-7" to AppCpuControl.MASK_ALL,
+                    ).forEach { (label, mask) ->
+                        FilterChip(
+                            selected = curMask == mask,
+                            onClick = { selectedCores = AppCpuControl.maskToCores(mask) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+
+                CoreClusterRow(
+                    label = "Little",
+                    cores = listOf(0, 1, 2, 3),
+                    selectedCores = selectedCores,
+                    onToggle = { core ->
+                        val next = selectedCores.toMutableSet()
+                        if (core in next && next.size > 1) next.remove(core) else next.add(core)
+                        selectedCores = next
+                    },
+                )
+                CoreClusterRow(
+                    label = "Big",
+                    cores = listOf(4, 5, 6),
+                    selectedCores = selectedCores,
+                    onToggle = { core ->
+                        val next = selectedCores.toMutableSet()
+                        if (core in next && next.size > 1) next.remove(core) else next.add(core)
+                        selectedCores = next
+                    },
+                )
+                CoreClusterRow(
+                    label = "Prime",
+                    cores = listOf(7),
+                    selectedCores = selectedCores,
+                    onToggle = { core ->
+                        val next = selectedCores.toMutableSet()
+                        if (core in next && next.size > 1) next.remove(core) else next.add(core)
+                        selectedCores = next
+                    },
+                )
             }
         },
         dismissButton = {
-            Row {
-                TextButton(
-                    onClick = {
-                        onSave(AppCpuControl.AppCpuRule(packageName = app.packageName))
-                    },
-                ) {
-                    Text("Reset")
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel")
-                }
-            }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         },
         confirmButton = {
             TextButton(
+                enabled = AppCpuControl.sanitizePattern(pattern).isNotEmpty(),
                 onClick = {
-                    onSave(
-                        AppCpuControl.AppCpuRule(
-                            packageName = app.packageName,
-                            profile = profile,
-                            threadPinEnabled = pinEnabled,
-                            targetMask = AppCpuControl.coresToMask(selectedCores),
-                            workerLittleOnly = workerLittle,
-                            threadPatterns = AppCpuControl.sanitizeThreads(threads),
-                        ),
-                    )
+                    val cleaned = AppCpuControl.sanitizePattern(pattern)
+                    if (cleaned.isNotEmpty()) {
+                        onSave(AppCpuControl.ThreadRule(pattern = cleaned, mask = curMask))
+                    }
                 },
             ) {
                 Text("Save")
             }
         },
     )
+}
+
+@Composable
+private fun CoreClusterRow(
+    label: String,
+    cores: List<Int>,
+    selectedCores: Set<Int>,
+    onToggle: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(42.dp),
+        )
+        cores.forEach { core ->
+            FilterChip(
+                selected = core in selectedCores,
+                onClick = { onToggle(core) },
+                label = { Text("$core") },
+            )
+        }
+    }
 }

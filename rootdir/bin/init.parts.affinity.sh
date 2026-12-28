@@ -7,47 +7,75 @@
 export PATH=/vendor/bin:/system/bin:$PATH
 
 pkg=$(getprop sys.parts.affinity.pkg)
-mask=$(getprop sys.parts.affinity.mask)
-threads=$(getprop sys.parts.affinity.threads)
+count=$(getprop sys.parts.affinity.count)
 worker_mask=$(getprop sys.parts.affinity.worker_mask)
 
-# Validate inputs strictly
+# Validate package name strictly
 case "$pkg" in
     ""|*[!A-Za-z0-9._]*) exit 0 ;;
 esac
 
-case "$mask" in
-    ""|*[!0-9a-fA-F]*) exit 0 ;;
-esac
-
+# Validate optional fallback worker mask
 if [ -n "$worker_mask" ]; then
     case "$worker_mask" in
         *[!0-9a-fA-F]*) worker_mask="" ;;
     esac
 fi
 
-[ -n "$threads" ] || exit 0
+# Validate rule count (1..8)
+case "$count" in
+    ""|*[!0-9]*) exit 0 ;;
+esac
+[ "$count" -ge 1 ] 2>/dev/null || exit 0
+[ "$count" -le 8 ] 2>/dev/null || count=8
 
-# Normalize thread filter patterns (comma-separated, lowercase)
 lower() {
     echo "$1" | tr 'A-Z' 'a-z'
 }
 
-patterns=$(lower "$threads")
+# Preload ordered rules: each property sys.parts.affinity.rN is "pat1,pat2:hexmask"
+rules=""
+i=0
+while [ "$i" -lt "$count" ]; do
+    entry=$(getprop "sys.parts.affinity.r${i}")
+    i=$((i + 1))
+    [ -n "$entry" ] || continue
+    case "$entry" in
+        *:*) ;;
+        *) continue ;;
+    esac
+    rmask=${entry##*:}
+    rpats=${entry%:*}
+    [ -n "$rpats" ] || continue
+    case "$rmask" in
+        ""|*[!0-9a-fA-F]*) continue ;;
+    esac
+    rpats_lc=$(lower "$rpats")
+    if [ -z "$rules" ]; then
+        rules="${rpats_lc}:${rmask}"
+    else
+        rules="${rules}
+${rpats_lc}:${rmask}"
+    fi
+done
 
-match_thread() {
-    name=$(lower "$1")
-    [ "$patterns" = "*" ] && return 0
-    old_ifs=$IFS
+[ -n "$rules" ] || [ -n "$worker_mask" ] || exit 0
+
+match_patterns() {
+    local tname="$1"
+    local plist="$2"
+    [ "$plist" = "*" ] && return 0
+    local p_ifs=$IFS
+    local pat
     IFS=','
-    for pat in $patterns; do
-        IFS=$old_ifs
+    for pat in $plist; do
+        IFS=$p_ifs
         [ -z "$pat" ] && continue
-        case "$name" in
+        case "$tname" in
             *"$pat"*) return 0 ;;
         esac
     done
-    IFS=$old_ifs
+    IFS=$p_ifs
     return 1
 }
 
@@ -61,9 +89,23 @@ for pid in $pids; do
         [ -r "$tdir/comm" ] || continue
         comm=$(cat "$tdir/comm" 2>/dev/null)
         [ -n "$comm" ] || continue
-        if match_thread "$comm"; then
-            taskset -p "$mask" "$tid" >/dev/null 2>&1
-        elif [ -n "$worker_mask" ]; then
+        comm_lc=$(lower "$comm")
+        matched=""
+        r_ifs=$IFS
+        IFS='
+'
+        for rule in $rules; do
+            IFS=$r_ifs
+            rpats=${rule%:*}
+            rmask=${rule##*:}
+            if match_patterns "$comm_lc" "$rpats"; then
+                taskset -p "$rmask" "$tid" >/dev/null 2>&1
+                matched=1
+                break
+            fi
+        done
+        IFS=$r_ifs
+        if [ -z "$matched" ] && [ -n "$worker_mask" ]; then
             taskset -p "$worker_mask" "$tid" >/dev/null 2>&1
         fi
     done
