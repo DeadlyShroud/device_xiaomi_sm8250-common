@@ -389,6 +389,7 @@ PRODUCT_PACKAGES += \
 
 PRODUCT_PACKAGES += \
     init.parts.affinity.sh \
+    init.parts.threads.sh \
     init.parts.zram.sh \
     init.qcom.power.rc \
     init.qcom.rc \

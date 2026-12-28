@@ -18,6 +18,9 @@ ro.vendor.camera.                                                               
 vendor.camera.boot_complete                                                                         u:object_r:vendor_camera_prop:s0
 vendor.camera.sensor.                                                                               u:object_r:vendor_camera_prop:s0
 
+# PowerTools thread monitor
+vendor.parts.tmon.                              u:object_r:vendor_parts_tmon_prop:s0
+
 # Displayfeature
 persist.vendor.dc_backlight.enable              u:object_r:vendor_displayfeature_prop:s0
 persist.vendor.dc_backlight.threshold           u:object_r:vendor_displayfeature_prop:s0

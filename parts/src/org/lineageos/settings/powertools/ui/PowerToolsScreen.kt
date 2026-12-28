@@ -147,6 +147,7 @@ fun PowerToolsScreen(
     var hudShowTemp by remember { mutableStateOf(prefs.getBoolean(PowerToolsManager.PREF_HUD_SHOW_TEMP, true)) }
     var hudShowPower by remember { mutableStateOf(prefs.getBoolean(PowerToolsManager.PREF_HUD_SHOW_POWER, true)) }
     var hudShowRam by remember { mutableStateOf(prefs.getBoolean(PowerToolsManager.PREF_HUD_SHOW_RAM, false)) }
+    var hudShowThreads by remember { mutableStateOf(prefs.getBoolean(PowerToolsManager.PREF_HUD_SHOW_THREADS, false)) }
     var canOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
 
     // CPU tuning state
@@ -670,6 +671,14 @@ fun PowerToolsScreen(
                                         prefs.edit().putBoolean(PowerToolsManager.PREF_HUD_SHOW_RAM, hudShowRam).apply()
                                     },
                                     label = { Text("RAM") },
+                                )
+                                FilterChip(
+                                    selected = hudShowThreads,
+                                    onClick = {
+                                        hudShowThreads = !hudShowThreads
+                                        prefs.edit().putBoolean(PowerToolsManager.PREF_HUD_SHOW_THREADS, hudShowThreads).apply()
+                                    },
+                                    label = { Text("Threads") },
                                 )
                             }
                         }

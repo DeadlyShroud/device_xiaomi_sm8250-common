@@ -34,8 +34,9 @@ allow devicesettings_app vendor_sysfs_usb_supply:dir search;
 allow devicesettings_app vendor_sysfs_usb_supply:file rw_file_perms;
 r_dir_file(devicesettings_app, sysfs_battery_supply)
 
-# Allow devicesettings_app to read GPU metrics for PowerTools Live Monitor
+# Allow devicesettings_app to read GPU metrics and live thread snapshots for PowerTools
 r_dir_file(devicesettings_app, vendor_sysfs_kgsl)
+get_prop(devicesettings_app, vendor_parts_tmon_prop)
 
 # KCAL color calibration
 allow devicesettings_app vendor_sysfs_kcal:file { getattr open read write };

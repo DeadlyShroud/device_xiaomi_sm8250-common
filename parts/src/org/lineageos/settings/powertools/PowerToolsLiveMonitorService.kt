@@ -34,6 +34,8 @@ class PowerToolsLiveMonitorService : Service() {
     private var layoutParams: WindowManager.LayoutParams? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private var lastThreadPkg: String = ""
+
     private val ticker = object : Runnable {
         override fun run() {
             updateHud()
@@ -132,6 +134,31 @@ class PowerToolsLiveMonitorService : Service() {
         }
         if (p.getBoolean(PowerToolsManager.PREF_HUD_SHOW_RAM, false)) {
             lines.add("RAM ${m.ramUsedMb}/${m.ramTotalMb}M  Z ${m.zramUsedMb}M")
+        }
+        if (p.getBoolean(PowerToolsManager.PREF_HUD_SHOW_THREADS, false)) {
+            val fgPkg = ThreadMonitor.getForegroundPackage(excludePackage = packageName)
+            val targetPkg = if (!fgPkg.isNullOrEmpty()) {
+                lastThreadPkg = fgPkg
+                fgPkg
+            } else {
+                lastThreadPkg
+            }
+            if (targetPkg.isNotEmpty()) {
+                val snap = ThreadMonitor.readSnapshot(targetPkg)
+                val shortPkg = if (targetPkg.length > 22) targetPkg.substringAfterLast('.') else targetPkg
+                if (snap.pid > 0 && snap.threads.isNotEmpty()) {
+                    lines.add("── $shortPkg (${snap.pid}) ──")
+                    snap.threads.take(6).forEach { t ->
+                        val name = if (t.name.length > 13) t.name.take(13) else t.name.padEnd(13)
+                        val pct = String.format(Locale.US, "%3.0f%%", t.cpuPct)
+                        val tag = ThreadMonitor.clusterTag(t.core)
+                        lines.add("C${t.core}$tag $name [${t.mask}]$pct")
+                    }
+                } else {
+                    lines.add("── $shortPkg (sampling…) ──")
+                }
+                ThreadMonitor.requestRefresh(targetPkg)
+            }
         }
 
         view.text = if (lines.isEmpty()) "HUD active" else lines.joinToString("\n")

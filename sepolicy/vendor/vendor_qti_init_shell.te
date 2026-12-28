@@ -12,8 +12,10 @@ allow vendor_qti_init_shell vendor_wifi_vendor_data_file:file r_file_perms;
 allow vendor_qti_init_shell proc:dir r_dir_perms;
 allow vendor_qti_init_shell proc:file rw_file_perms;
 
-# PowerTools per-app thread affinity helper
+# PowerTools per-app thread affinity & live monitor helpers
 get_prop(vendor_qti_init_shell, parts_power_prop)
+get_prop(vendor_qti_init_shell, vendor_parts_tmon_prop)
+set_prop(vendor_qti_init_shell, vendor_parts_tmon_prop)
 allow vendor_qti_init_shell appdomain:dir r_dir_perms;
 allow vendor_qti_init_shell appdomain:file r_file_perms;
 allow vendor_qti_init_shell appdomain:process { getsched setsched };

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeveloperBoard
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
@@ -73,12 +74,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.lineageos.settings.powertools.AppCpuControl
+import org.lineageos.settings.powertools.ThreadMonitor
 import org.lineageos.settings.touch.ui.components.SegmentedTabBar
 import org.lineageos.settings.touch.ui.components.TouchSectionCard
 import org.lineageos.settings.touch.ui.components.TouchStatusPill
@@ -120,6 +125,7 @@ fun AppCpuControlScreen(
     var filterTab by remember { mutableIntStateOf(0) } // 0=All, 1=Games, 2=Configured
     var editingApp by remember { mutableStateOf<AppEntry?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var monitoringPkg by remember { mutableStateOf<Pair<String, String>?>(null) } // label to pkg
 
     LaunchedEffect(Unit) {
         apps = withContext(Dispatchers.IO) {
@@ -208,6 +214,31 @@ fun AppCpuControlScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text("Import config (pkg{Thread*}=cores)")
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val fg = ThreadMonitor.getForegroundPackage(excludePackage = context.packageName)
+                            if (fg != null) {
+                                val label = apps.firstOrNull { it.packageName == fg }?.label ?: fg
+                                monitoringPkg = label to fg
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Tap an app below to inspect its live threads",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Insights,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Live threads (foreground app)")
                     }
                 }
             }
@@ -348,6 +379,35 @@ fun AppCpuControlScreen(
         )
     }
 
+    val monTarget = monitoringPkg
+    if (monTarget != null) {
+        LiveThreadsDialog(
+            appLabel = monTarget.first,
+            packageName = monTarget.second,
+            onDismiss = { monitoringPkg = null },
+            onPinThread = { t ->
+                val existing = AppCpuControl.getRule(context, monTarget.second)
+                val next = existing.threadRules.toMutableList()
+                val pat = AppCpuControl.sanitizePattern(t.name)
+                if (pat.isNotEmpty() && next.size < AppCpuControl.MAX_THREAD_RULES) {
+                    val idx = next.indexOfFirst { it.pattern.equals(pat, ignoreCase = true) }
+                    val newRule = AppCpuControl.ThreadRule(pat, ThreadMonitor.coreToMask(t.core))
+                    if (idx >= 0) next[idx] = newRule else next.add(0, newRule)
+                    AppCpuControl.saveRule(
+                        context,
+                        existing.copy(threadPinEnabled = true, threadRules = next),
+                    )
+                    rules = AppCpuControl.getAllRules(context)
+                    Toast.makeText(
+                        context,
+                        "Pinned $pat to C${t.core} (${monTarget.first})",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+        )
+    }
+
     if (showImportDialog) {
         ConfigImportDialog(
             defaultPkg = null,
@@ -384,6 +444,7 @@ private fun AppCpuRuleDialog(
     var workerLittle by remember(initial) { mutableStateOf(initial.workerLittleOnly) }
     var editingRuleIndex by remember(initial) { mutableStateOf<Int?>(null) } // -1 = new rule
     var showAppImport by remember(initial) { mutableStateOf(false) }
+    var showLiveThreads by remember(initial) { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -467,6 +528,16 @@ private fun AppCpuRuleDialog(
                             style = MaterialTheme.typography.labelLarge,
                         )
                         Row {
+                            IconButton(
+                                onClick = { showLiveThreads = true },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Insights,
+                                    contentDescription = "Live threads",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                             IconButton(
                                 onClick = { showAppImport = true },
                                 modifier = Modifier.size(32.dp),
@@ -603,6 +674,30 @@ private fun AppCpuRuleDialog(
         },
         confirmButton = {},
     )
+
+    if (showLiveThreads) {
+        LiveThreadsDialog(
+            appLabel = app.label,
+            packageName = app.packageName,
+            onDismiss = { showLiveThreads = false },
+            onPinThread = { t ->
+                val pat = AppCpuControl.sanitizePattern(t.name)
+                if (pat.isNotEmpty() && threadRules.size < AppCpuControl.MAX_THREAD_RULES) {
+                    val next = threadRules.toMutableList()
+                    val idx = next.indexOfFirst { it.pattern.equals(pat, ignoreCase = true) }
+                    val newRule = AppCpuControl.ThreadRule(pat, ThreadMonitor.coreToMask(t.core))
+                    if (idx >= 0) next[idx] = newRule else next.add(0, newRule)
+                    threadRules = next
+                    pinEnabled = true
+                    Toast.makeText(
+                        context,
+                        "Added $pat → C${t.core} (tap Save to apply)",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+        )
+    }
 
     val ruleIdx = editingRuleIndex
     if (ruleIdx != null) {
@@ -879,4 +974,150 @@ private fun CoreClusterRow(
             )
         }
     }
+}
+
+@Composable
+private fun LiveThreadsDialog(
+    appLabel: String,
+    packageName: String,
+    onDismiss: () -> Unit,
+    onPinThread: (ThreadMonitor.ThreadInfo) -> Unit,
+) {
+    var snapshot by remember(packageName) {
+        mutableStateOf(ThreadMonitor.Snapshot(packageName, 0, 0L, emptyList()))
+    }
+
+    LaunchedEffect(packageName) {
+        while (true) {
+            withContext(Dispatchers.IO) {
+                ThreadMonitor.requestRefresh(packageName)
+            }
+            delay(350L)
+            snapshot = withContext(Dispatchers.IO) {
+                ThreadMonitor.readSnapshot(packageName)
+            }
+            delay(900L)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text(
+                    text = appLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (snapshot.pid > 0) {
+                        "$packageName • PID ${snapshot.pid}"
+                    } else {
+                        packageName
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (snapshot.threads.isEmpty()) {
+                    Text(
+                        text = if (snapshot.pid <= 0) {
+                            "App is not currently running. Launch it first (or enable Live Monitor HUD → Threads while playing)."
+                        } else {
+                            "Sampling threads…"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        text = "Top ${snapshot.threads.size} threads • live core, mask & CPU% (tap + Pin to lock)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    snapshot.threads.forEach { t ->
+                        val coreContainer = when (t.core) {
+                            7 -> MaterialTheme.colorScheme.errorContainer
+                            in 4..6 -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.secondaryContainer
+                        }
+                        val coreContent = when (t.core) {
+                            7 -> MaterialTheme.colorScheme.onErrorContainer
+                            in 4..6 -> MaterialTheme.colorScheme.onPrimaryContainer
+                            else -> MaterialTheme.colorScheme.onSecondaryContainer
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Surface(
+                                    color = coreContainer,
+                                    shape = RoundedCornerShape(8.dp),
+                                ) {
+                                    Text(
+                                        text = "C${t.core}${ThreadMonitor.clusterTag(t.core)}",
+                                        color = coreContent,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = t.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = String.format(
+                                            Locale.US,
+                                            "TID %d • mask [%s] (%s) • %.1f%%",
+                                            t.tid,
+                                            t.mask,
+                                            AppCpuControl.formatCoresSummary(t.mask),
+                                            t.cpuPct,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                TextButton(onClick = { onPinThread(t) }) {
+                                    Text("+ Pin")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        },
+    )
 }

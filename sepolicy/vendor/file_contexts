@@ -4,6 +4,7 @@
 # Bluetooth
 /vendor/bin/init\.mi\.btmac\.sh                                                                     u:object_r:vendor_qti_init_shell_exec:s0
 /vendor/bin/init\.parts\.affinity\.sh                                                               u:object_r:vendor_qti_init_shell_exec:s0
+/vendor/bin/init\.parts\.threads\.sh                                                                u:object_r:vendor_qti_init_shell_exec:s0
 /vendor/bin/init\.parts\.zram\.sh                                                                   u:object_r:vendor_qti_init_shell_exec:s0
 
 # Block devices
