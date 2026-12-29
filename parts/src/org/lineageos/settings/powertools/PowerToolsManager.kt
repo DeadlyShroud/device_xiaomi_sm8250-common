@@ -11,6 +11,7 @@ import android.content.SharedPreferences
 import android.os.BatteryManager
 import android.os.SystemProperties
 import androidx.preference.PreferenceManager
+import java.io.File
 import kotlin.math.abs
 import org.lineageos.settings.charge.ChargeController
 import org.lineageos.settings.utils.FileUtils
@@ -170,6 +171,8 @@ object PowerToolsManager {
         val zramStats: ZramStats?,
         val batteryTempC: Float,
         val boardTempC: Float?,
+        val cpuTempC: Float? = null,
+        val gpuTempC: Float? = null,
         val currentMa: Int,
         val watts: Float,
     )
@@ -799,6 +802,41 @@ object PowerToolsManager {
         AppCpuControl.syncService(context)
     }
 
+    private const val THERMAL_PATH = "/sys/class/thermal"
+
+    // Resolve tsens thermal zones once; skip duplicate *-step zones when *-usr zones exist.
+    private val cpuTempFiles: List<File> by lazy { findThermalZoneFiles("cpu-", "cpuss-") }
+    private val gpuTempFiles: List<File> by lazy { findThermalZoneFiles("gpuss-") }
+
+    private fun findThermalZoneFiles(vararg prefixes: String): List<File> {
+        val matches = runCatching {
+            File(THERMAL_PATH)
+                .listFiles { _, name -> name.startsWith("thermal_zone") }
+                ?.mapNotNull { zone ->
+                    val type = runCatching { File(zone, "type").readText().trim() }
+                        .getOrDefault("")
+                    if (prefixes.any { type.startsWith(it) }) {
+                        type to File(zone, "temp")
+                    } else {
+                        null
+                    }
+                }
+                .orEmpty()
+        }.getOrDefault(emptyList())
+
+        val preferred = matches.filterNot { (type, _) -> type.endsWith("-step") }
+        return (preferred.ifEmpty { matches }).map { (_, file) -> file }
+    }
+
+    private fun readMaxTempC(files: List<File>): Float? =
+        files.mapNotNull { file ->
+            runCatching { file.readText().trim() }
+                .getOrNull()
+                ?.toFloatOrNull()
+                ?.let { if (it > 1000f) it / 1000f else it }
+                ?.takeIf { it in 5f..125f }
+        }.maxOrNull()
+
     fun readLiveMetrics(context: Context): LiveMetrics {
         val am = context.getSystemService(ActivityManager::class.java)
         val memInfo = ActivityManager.MemoryInfo()
@@ -840,6 +878,8 @@ object PowerToolsManager {
             zramStats = zStats,
             batteryTempC = battTemp,
             boardTempC = boardTemp,
+            cpuTempC = readMaxTempC(cpuTempFiles),
+            gpuTempC = readMaxTempC(gpuTempFiles),
             currentMa = ma,
             watts = watts,
         )

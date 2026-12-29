@@ -175,6 +175,12 @@ class PowerToolsLiveMonitorService : Service() {
         if (p.getBoolean(PowerToolsManager.PREF_HUD_SHOW_TEMP, true)) {
             val t = m.boardTempC ?: m.batteryTempC
             lines.add(String.format(Locale.US, "TMP %.1f°C", t))
+            val dieParts = ArrayList<String>(2)
+            m.cpuTempC?.let { dieParts.add(String.format(Locale.US, "CPU %.1f°C", it)) }
+            m.gpuTempC?.let { dieParts.add(String.format(Locale.US, "GPU %.1f°C", it)) }
+            if (dieParts.isNotEmpty()) {
+                lines.add(dieParts.joinToString("  "))
+            }
         }
         if (p.getBoolean(PowerToolsManager.PREF_HUD_SHOW_POWER, true)) {
             lines.add(String.format(Locale.US, "PWR %.1fW (%dmA)", m.watts, m.currentMa))
