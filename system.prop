@@ -105,4 +105,6 @@ persist.device_config.runtime_native.usap_pool_enabled=true
 
 # LMKD
 ro.lmk.relaxed_available_memory=true
-ro.lmk.swap_compression_ratio=2
+ro.lmk.swap_free_low_percentage=10
+ro.lmk.swap_compression_ratio=3
+ro.lmk.lowmem_min_oom_score=951
