@@ -95,10 +95,8 @@ debug.hwui.target_cpu_time_percent=20
 persist.sys.sf.color_mode=0
 persist.sys.sf.color_saturation=1.0
 persist.sys.sf.native_mode=258
-ro.sf.blurs_are_expensive=1
 
 # Feature overrides
-ro.launcher.blur.appLaunch=0
 persist.sys.oem.otg_support=true
 sys.fflag.override.settings_seamless_transfer=true
 
