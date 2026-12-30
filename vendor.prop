@@ -207,6 +207,7 @@ debug.sf.enable_adpf_cpu_hint=true
 debug.sf.enable_gl_backpressure=0
 vendor.display.vds_allow_hwc=1
 debug.sf.enable_transaction_tracing=false
+debug.sf.enable_egl_image_tracker=0
 debug.sf.high_fps_early_gl_phase_offset_ns=-6500000
 debug.sf.high_fps_early_phase_offset_ns=-4000000
 debug.sf.high_fps_late_app_phase_offset_ns=1000000
