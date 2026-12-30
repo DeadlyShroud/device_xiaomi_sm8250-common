@@ -27,6 +27,7 @@ allow devicesettings_app sysfs_thermal:file rw_file_perms;
 allow devicesettings_app sysfs_zram:dir r_dir_perms;
 allow devicesettings_app sysfs_zram:file r_file_perms;
 allow devicesettings_app proc_stat:file r_file_perms;
+allow devicesettings_app cgroup:dir search;
 
 # Allow XiaomiParts to read/write to sysfs_htsr;
 allow devicesettings_app sysfs_htsr:file rw_file_perms;
