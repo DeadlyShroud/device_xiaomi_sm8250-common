@@ -82,7 +82,28 @@ match_patterns() {
     return 1
 }
 
-pids=$(pidof "$pkg" 2>/dev/null)
+find_pids() {
+    local target="$1"
+    local pdir cmd exact
+    for pdir in /proc/[0-9]*; do
+        [ -r "$pdir/cmdline" ] || continue
+        cmd=""
+        IFS= read -r cmd < "$pdir/cmdline" 2>/dev/null || true
+        case "$cmd" in
+            "$target")
+                printf '%s ' "${pdir##*/}"
+                ;;
+            "$target"*)
+                exact=$(tr '\0' '\n' < "$pdir/cmdline" 2>/dev/null | head -n 1)
+                if [ "$exact" = "$target" ]; then
+                    printf '%s ' "${pdir##*/}"
+                fi
+                ;;
+        esac
+    done
+}
+
+pids=$(find_pids "$pkg")
 [ -n "$pids" ] || exit 0
 
 for pid in $pids; do

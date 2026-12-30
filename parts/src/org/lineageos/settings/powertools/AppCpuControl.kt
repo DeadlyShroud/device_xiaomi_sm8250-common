@@ -400,18 +400,51 @@ object AppCpuControl {
     private fun sanitizePackage(pkg: String): String =
         pkg.filter { it.isLetterOrDigit() || it == '.' || it == '_' }
 
+    private fun profileMask(profile: String): Int = when (profile) {
+        PROFILE_BATTERY -> 0x0F   // 0-3
+        PROFILE_BALANCED -> 0x7F  // 0-6
+        PROFILE_GAMING -> 0xFF    // 0-7
+        PROFILE_PERFORMANCE -> 0xF0 // 4-7
+        else -> 0xFF
+    }
+
+    private fun maskToCpuset(mask: Int): String {
+        val bits = mask and 0xFF
+        if (bits == 0) return "0-7"
+        val parts = mutableListOf<String>()
+        var i = 0
+        while (i < 8) {
+            if ((bits and (1 shl i)) != 0) {
+                val start = i
+                while (i + 1 < 8 && (bits and (1 shl (i + 1))) != 0) i++
+                parts.add(if (start == i) "$start" else "$start-$i")
+            }
+            i++
+        }
+        return parts.joinToString(",")
+    }
+
     @JvmStatic
     fun applyOptionB(context: Context, rule: AppCpuRule) {
-        val (cpuset, uclamp) = when (rule.profile) {
-            PROFILE_BATTERY -> "0-3" to "battery"
-            PROFILE_BALANCED -> "0-6" to "default"
-            PROFILE_GAMING -> "0-7" to "performance"
-            PROFILE_PERFORMANCE -> "4-7" to "performance"
+        val uclamp = when (rule.profile) {
+            PROFILE_BATTERY -> "battery"
+            PROFILE_BALANCED -> "default"
+            PROFILE_GAMING -> "performance"
+            PROFILE_PERFORMANCE -> "performance"
             else -> {
                 restoreGlobal(context)
                 return
             }
         }
+        var allowedMask = profileMask(rule.profile)
+        if (rule.threadPinEnabled) {
+            rule.threadRules.forEach { tr ->
+                val m = sanitizeMask(tr.mask).toIntOrNull(16) ?: 0
+                if (tr.pattern.isNotBlank() && m != 0) allowedMask = allowedMask or m
+            }
+            if (rule.workerLittleOnly) allowedMask = allowedMask or 0x0F
+        }
+        val cpuset = maskToCpuset(allowedMask)
         runCatching { SystemProperties.set("sys.parts.cpu.top_cpuset", cpuset) }
         if (PowerToolsManager.isUclampSupported()) {
             runCatching { SystemProperties.set("sys.parts.cpu.uclamp", uclamp) }

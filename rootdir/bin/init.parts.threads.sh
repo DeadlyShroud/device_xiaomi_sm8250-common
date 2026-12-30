@@ -20,7 +20,28 @@ case "$seq" in
 esac
 seq=$((seq + 1))
 
-pids=$(pidof "$pkg" 2>/dev/null)
+find_pids() {
+    local target="$1"
+    local pdir cmd exact
+    for pdir in /proc/[0-9]*; do
+        [ -r "$pdir/cmdline" ] || continue
+        cmd=""
+        IFS= read -r cmd < "$pdir/cmdline" 2>/dev/null || true
+        case "$cmd" in
+            "$target")
+                printf '%s ' "${pdir##*/}"
+                ;;
+            "$target"*)
+                exact=$(tr '\0' '\n' < "$pdir/cmdline" 2>/dev/null | head -n 1)
+                if [ "$exact" = "$target" ]; then
+                    printf '%s ' "${pdir##*/}"
+                fi
+                ;;
+        esac
+    done
+}
+
+pids=$(find_pids "$pkg")
 if [ -z "$pids" ]; then
     setprop vendor.parts.tmon.pkg "$pkg"
     setprop vendor.parts.tmon.pid "0"

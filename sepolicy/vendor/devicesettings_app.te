@@ -36,6 +36,7 @@ r_dir_file(devicesettings_app, sysfs_battery_supply)
 
 # Allow devicesettings_app to read GPU metrics and live thread snapshots for PowerTools
 r_dir_file(devicesettings_app, vendor_sysfs_kgsl)
+allow devicesettings_app vendor_sysfs_kgsl_gpuclk:file r_file_perms;
 get_prop(devicesettings_app, vendor_parts_tmon_prop)
 
 # KCAL color calibration
