@@ -88,6 +88,7 @@ log.tag.TelephonyConfigUpdateInstallReceiver=S
 vendor.sys.thermal.data.path=/data/vendor/thermal/
 
 # SurfaceFlinger
+debug.hwui.skia_atrace_enabled=false
 debug.renderengine.blur_algorithm=kawase2_fix_aliasing
 debug.sf.disable_client_composition_cache=0
 debug.hwui.use_hint_manager=true
