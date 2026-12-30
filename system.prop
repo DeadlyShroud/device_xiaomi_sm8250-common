@@ -79,6 +79,11 @@ persist.radio.is_vonr_enabled_0=true
 persist.radio.is_vonr_enabled_1=true
 persist.vendor.vonr_setting_support=1
 
+# Satellite: no satellite modem on SM8250
+log.tag.SatelliteController=S
+log.tag.SatelliteTileStateReceiver=S
+log.tag.TelephonyConfigUpdateInstallReceiver=S
+
 # Thermal Path
 vendor.sys.thermal.data.path=/data/vendor/thermal/
 

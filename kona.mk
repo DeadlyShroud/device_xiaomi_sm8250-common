@@ -481,6 +481,10 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/permissions/wfd-shared-libraries.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/wfd-shared-libraries.xml
 
+# Satellite: disable tile receiver on devices without satellite modem
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/configs/sysconfig/satellite.xml:$(TARGET_COPY_OUT_SYSTEM)/etc/sysconfig/satellite.xml
+
 # Enable DM file pre-opting to reduce first boot time
 PRODUCT_DEX_PREOPT_GENERATE_DM_FILES := true
 
