@@ -170,3 +170,7 @@ genfscon sysfs /module/msm_drm/parameters/kcal_hue u:object_r:vendor_sysfs_kcal:
 
 # Thermal
 genfscon sysfs /devices/virtual/thermal/thermal_message/flash_state u:object_r:sys_thermal_flash_state:s0
+
+# KProfiles
+genfscon sysfs /module/kprofiles/parameters/mode u:object_r:sysfs_kprofiles:s0
+genfscon sysfs /module/kprofiles/parameters/auto_kprofiles u:object_r:sysfs_kprofiles:s0

@@ -35,6 +35,7 @@ import androidx.preference.PreferenceManager;
 
 import org.lineageos.settings.charge.ChargeController;
 import org.lineageos.settings.dirac.DiracUtils;
+import org.lineageos.settings.kprofiles.KProfilesManager;
 import org.lineageos.settings.powertools.PowerToolsManager;
 import org.lineageos.settings.kcal.KcalSettings;
 import org.lineageos.settings.thermal.ThermalUtils;
@@ -68,6 +69,7 @@ public class BootCompletedReceiver extends BroadcastReceiver {
         TouchControlCoordinator.syncService(context);
         ChargeController.syncService(context);
         PowerToolsManager.applyOnBoot(context);
+        KProfilesManager.restoreOnBoot(context);
         ColorService.startService(context);
         PocketModePrefs.syncService(context);
         SaturationController.restoreOnBoot(context);

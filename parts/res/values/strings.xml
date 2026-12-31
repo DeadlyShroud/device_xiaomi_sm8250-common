@@ -415,6 +415,18 @@
     <string name="powertools_hud_enable_summary">Keep a live CPU/GPU/temp/power pill visible over any app</string>
     <string name="powerprofile_tile_label">Power Profile</string>
 
+    <!-- KProfiles -->
+    <string name="kprofiles_title">KProfiles</string>
+    <string name="kprofiles_summary">Kernel performance modes, auto screen-off &amp; live CPU caps</string>
+    <string name="kprofiles_modes_title">Kernel profiles</string>
+    <string name="kprofiles_not_supported">KProfiles is not available on this kernel (/sys/module/kprofiles/parameters/mode missing).</string>
+    <string name="kprofiles_unsupported_short">Unavailable</string>
+    <string name="kprofiles_auto_title">Auto KProfiles</string>
+    <string name="kprofiles_auto_summary">Automatically switch to Battery mode when the screen turns off via MSM DRM notifier</string>
+    <string name="kprofiles_sync_pt_title">Sync Power Tools preset</string>
+    <string name="kprofiles_sync_pt_summary">Optionally apply the matching Power Tools CPU/GPU preset when changing KProfiles mode</string>
+    <string name="kprofiles_powerhint_note">KProfiles is intentionally kept out of powerhint.json. libperfmgr handles transient boosts (touch, launch, fixed performance, low power) and ResetOnInit would overwrite your selected KProfiles mode. On Battery mode, the kernel\'s cpufreq_kprofiles_notifier cleanly caps boost ceilings at 70% automatically.</string>
+
     <!-- Battery Health & Stats -->
     <string name="battery_health_title">Battery Health &amp; Stats</string>
     <string name="battery_health_summary">Fuel-gauge SOH, capacity, cycle count, and live power telemetry</string>

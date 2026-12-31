@@ -380,6 +380,25 @@
             </intent-filter>
         </service>
 
+        <!-- KProfiles -->
+        <activity
+            android:name=".kprofiles.KProfilesActivity"
+            android:configChanges="orientation|screenSize|uiMode"
+            android:exported="true"
+            android:label="@string/kprofiles_title"
+            android:theme="@style/Theme.SubSettingsBase.Expressive" />
+
+        <service
+            android:name=".kprofiles.KProfilesTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_kprofiles"
+            android:label="@string/kprofiles_title"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Power-off alarm (opt-in) -->
         <activity
             android:name=".alarm.PowerOffAlarmActivity"

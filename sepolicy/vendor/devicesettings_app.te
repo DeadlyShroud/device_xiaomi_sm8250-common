@@ -41,3 +41,6 @@ get_prop(devicesettings_app, vendor_parts_tmon_prop)
 
 # KCAL color calibration
 allow devicesettings_app vendor_sysfs_kcal:file { getattr open read write };
+
+# KProfiles read-only telemetry (writes go via sys.parts.kprofiles.*)
+r_dir_file(devicesettings_app, sysfs_kprofiles)

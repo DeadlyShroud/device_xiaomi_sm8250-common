@@ -124,6 +124,11 @@ on boot
     chown system system /sys/module/msm_drm/parameters/kcal_cont
     chown system system /sys/module/msm_drm/parameters/kcal_hue
 
+    chown system system /sys/module/kprofiles/parameters/mode
+    chmod 0664 /sys/module/kprofiles/parameters/mode
+    chown system system /sys/module/kprofiles/parameters/auto_kprofiles
+    chmod 0664 /sys/module/kprofiles/parameters/auto_kprofiles
+
 # Prioritize top-app and foreground tasks over background when CPUs are busy
 on property:sys.boot_completed=1
     write /dev/cpuctl/top-app/cpu.shares 5120
@@ -305,6 +310,12 @@ on property:sys.parts.net.tcp_fastopen=*
     write /proc/sys/net/ipv4/tcp_fastopen ${sys.parts.net.tcp_fastopen}
 on property:sys.parts.net.tcp_ecn=*
     write /proc/sys/net/ipv4/tcp_ecn ${sys.parts.net.tcp_ecn}
+
+# KProfiles triggers (SM8250 e404-4.19)
+on property:sys.parts.kprofiles.mode=*
+    write /sys/module/kprofiles/parameters/mode ${sys.parts.kprofiles.mode}
+on property:sys.parts.kprofiles.auto=*
+    write /sys/module/kprofiles/parameters/auto_kprofiles ${sys.parts.kprofiles.auto}
 
 # USB
 on property:vendor.usb.uvc.function.init=1

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhonelinkLock
@@ -76,6 +77,7 @@ import org.lineageos.settings.dirac.DiracActivity
 import org.lineageos.settings.display.DcDimmingSettingsActivity
 import org.lineageos.settings.hbm.HBMActivity
 import org.lineageos.settings.kcal.KcalActivity
+import org.lineageos.settings.kprofiles.KProfilesActivity
 import org.lineageos.settings.pocket.PocketModeActivity
 import org.lineageos.settings.powertools.PowerToolsActivity
 import org.lineageos.settings.refreshrate.RefreshActivity
@@ -133,6 +135,7 @@ private fun XiaomiPartsHubScreen(
         HubItem("Touch Control", "HTSR boost, Game Mode tuning & polling test", Icons.Rounded.TouchApp, Color(0xFF4FC3F7), TouchControlActivity::class.java),
         HubItem("Thermal Profiles", "Dynamic thermal-map, auto-classify & telemetry", Icons.Rounded.Thermostat, Color(0xFFFF7043), ThermalActivity::class.java),
         HubItem("Power Tools", "CPU/GPU, ZRAM, I/O, TCP & Live Monitor HUD", Icons.Rounded.Speed, Color(0xFFAB47BC), PowerToolsActivity::class.java),
+        HubItem("KProfiles", "Kernel profiles, auto screen-off & live caps", Icons.Rounded.Memory, Color(0xFF42A5F5), KProfilesActivity::class.java),
         HubItem("Thermal Config Viewer", "Decrypt & inspect vendor thermal-*.conf files", Icons.Rounded.Description, Color(0xFF78909C), ThermalConfigViewerActivity::class.java),
     )
     val battery = listOf(
