@@ -25,7 +25,6 @@ import org.lineageos.settings.utils.FileUtils
  *
  * Deliberately omits controls unsupported or stubbed on SM8250 4.19:
  * - UFS clkscale_enable (bogus_clkscale_enable no-op stub in kernel_sm8250/drivers/scsi/ufs/ufshcd.c)
- * - Qdisc cake (CONFIG_NET_SCH_CAKE is not set in munch_defconfig)
  * - KGSL throttling sysfs (not exposed on 4.19; uses thermal_pwrlevel instead)
  * - Adreno Idler / WALT / CPU Input Boost (not present in munch_defconfig; schedutil rate-limits used)
  */
@@ -142,7 +141,7 @@ object PowerToolsManager {
     private const val TCP_ECN = "/proc/sys/net/ipv4/tcp_ecn"
 
     // Supported qdiscs in munch_defconfig (cake is not enabled)
-    val SUPPORTED_QDISCS = listOf("fq", "fq_codel", "pfifo_fast")
+    val SUPPORTED_QDISCS = listOf("fq", "fq_codel", "cake", "pfifo_fast")
     val BG_CPUSET_OPTIONS = listOf("0-3", "0-2", "0-1")
     val WATERMARK_OPTIONS = listOf(10, 25, 50, 100, 150)
 

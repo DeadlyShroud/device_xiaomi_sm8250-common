@@ -1,9 +1,6 @@
 # DPM
 persist.vendor.dpm.feature=11
 
-# Bluetooth
-persist.vendor.btstack.enable.lpa=true
-
 # Blur, set here so vendor_init does not drop these
 ro.launcher.blur.appLaunch=0
 ro.sf.blurs_are_expensive=1

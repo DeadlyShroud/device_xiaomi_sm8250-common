@@ -282,24 +282,28 @@ on property:sys.parts.io.scheduler=*
     write /sys/block/sda/queue/scheduler ${sys.parts.io.scheduler}
     write /sys/block/sdb/queue/scheduler ${sys.parts.io.scheduler}
     write /sys/block/sdc/queue/scheduler ${sys.parts.io.scheduler}
+    write /sys/block/sdd/queue/scheduler ${sys.parts.io.scheduler}
     write /sys/block/sde/queue/scheduler ${sys.parts.io.scheduler}
     write /sys/block/sdf/queue/scheduler ${sys.parts.io.scheduler}
 on property:sys.parts.io.read_ahead_kb=*
     write /sys/block/sda/queue/read_ahead_kb ${sys.parts.io.read_ahead_kb}
     write /sys/block/sdb/queue/read_ahead_kb ${sys.parts.io.read_ahead_kb}
     write /sys/block/sdc/queue/read_ahead_kb ${sys.parts.io.read_ahead_kb}
+    write /sys/block/sdd/queue/read_ahead_kb ${sys.parts.io.read_ahead_kb}
     write /sys/block/sde/queue/read_ahead_kb ${sys.parts.io.read_ahead_kb}
     write /sys/block/sdf/queue/read_ahead_kb ${sys.parts.io.read_ahead_kb}
 on property:sys.parts.io.iostats=*
     write /sys/block/sda/queue/iostats ${sys.parts.io.iostats}
     write /sys/block/sdb/queue/iostats ${sys.parts.io.iostats}
     write /sys/block/sdc/queue/iostats ${sys.parts.io.iostats}
+    write /sys/block/sdd/queue/iostats ${sys.parts.io.iostats}
     write /sys/block/sde/queue/iostats ${sys.parts.io.iostats}
     write /sys/block/sdf/queue/iostats ${sys.parts.io.iostats}
 on property:sys.parts.io.add_random=*
     write /sys/block/sda/queue/add_random ${sys.parts.io.add_random}
     write /sys/block/sdb/queue/add_random ${sys.parts.io.add_random}
     write /sys/block/sdc/queue/add_random ${sys.parts.io.add_random}
+    write /sys/block/sdd/queue/add_random ${sys.parts.io.add_random}
     write /sys/block/sde/queue/add_random ${sys.parts.io.add_random}
     write /sys/block/sdf/queue/add_random ${sys.parts.io.add_random}
 on property:sys.parts.net.tcp_congestion=*
