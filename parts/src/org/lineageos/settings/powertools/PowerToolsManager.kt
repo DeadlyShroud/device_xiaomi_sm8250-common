@@ -566,6 +566,7 @@ object PowerToolsManager {
     }
 
     // ---- One-tap Power Presets ----
+    @JvmStatic
     fun applyPreset(context: Context, preset: String) {
         val little = getCpuFrequenciesKhz(POLICY_LITTLE)
         val big = getCpuFrequenciesKhz(POLICY_BIG)

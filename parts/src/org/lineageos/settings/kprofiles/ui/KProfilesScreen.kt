@@ -105,7 +105,7 @@ fun KProfilesScreen(
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 120 }
     }
 
-    var snap by remember { mutableStateOf(KProfilesManager.readSnapshot(context)) }
+    var snap: KProfilesSnapshot by remember { mutableStateOf(KProfilesManager.readSnapshot(context)) }
 
     fun refresh() {
         Thread {
@@ -116,19 +116,19 @@ fun KProfilesScreen(
 
     fun selectMode(mode: Int) {
         KProfilesManager.setMode(context, mode)
-        snap = snap.copy(activeMode = mode)
+        snap = snap.withActiveMode(mode)
         mainHandler.postDelayed({ refresh() }, 250L)
     }
 
     fun toggleAuto(enabled: Boolean) {
         KProfilesManager.setAutoEnabled(context, enabled)
-        snap = snap.copy(autoEnabled = enabled)
+        snap = snap.withAutoEnabled(enabled)
         mainHandler.postDelayed({ refresh() }, 250L)
     }
 
     fun toggleSync(enabled: Boolean) {
         KProfilesManager.setSyncPowerToolsEnabled(context, enabled)
-        snap = snap.copy(syncPowerTools = enabled)
+        snap = snap.withSyncPowerTools(enabled)
     }
 
     DisposableEffect(context) {
@@ -329,9 +329,9 @@ fun KProfilesScreen(
                         TelemetryRow("mode", if (snap.supported) "${snap.activeMode} (${currentOption.title})" else "Unavailable")
                         TelemetryRow("auto_kprofiles", if (snap.autoSupported) if (snap.autoEnabled) "Y" else "N" else "Unavailable")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        TelemetryRow("LITTLE max (policy0)", snap.littleMaxMhz?.let { "$it MHz" } ?: "—")
-                        TelemetryRow("BIG max (policy4)", snap.bigMaxMhz?.let { "$it MHz" } ?: "—")
-                        TelemetryRow("PRIME max (policy7)", snap.primeMaxMhz?.let { "$it MHz" } ?: "—")
+                        TelemetryRow("LITTLE max (policy0)", formatMhz(snap.littleMaxMhz))
+                        TelemetryRow("BIG max (policy4)", formatMhz(snap.bigMaxMhz))
+                        TelemetryRow("PRIME max (policy7)", formatMhz(snap.primeMaxMhz))
                     }
                 }
             }
@@ -511,6 +511,9 @@ private fun ToggleRow(
         )
     }
 }
+
+private fun formatMhz(mhz: Int): String =
+    if (mhz > 0) "$mhz MHz" else "—"
 
 @Composable
 private fun TelemetryRow(label: String, value: String) {
