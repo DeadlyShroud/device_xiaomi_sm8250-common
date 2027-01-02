@@ -23,16 +23,21 @@ class AppCpuControlService : Service() {
     private var atm: IActivityTaskManager? = null
     private val handler = Handler(Looper.getMainLooper())
     private var lastPkg: String = ""
-    private var activePinnedRule: AppCpuControl.AppCpuRule? = null
+    private var activeRule: AppCpuControl.AppCpuRule? = null
 
     private val reapplyRunnable = object : Runnable {
         override fun run() {
-            val rule = activePinnedRule ?: return
+            val rule = activeRule ?: return
             if (!AppCpuControl.isEnabled(this@AppCpuControlService)) {
                 stopSelf()
                 return
             }
-            AppCpuControl.applyThreadPinning(rule)
+            if (rule.profile != AppCpuControl.PROFILE_DEFAULT) {
+                AppCpuControl.applyOptionB(this@AppCpuControlService, rule)
+            }
+            if (rule.threadPinEnabled) {
+                AppCpuControl.applyThreadPinning(rule)
+            }
             handler.postDelayed(this, REAPPLY_INTERVAL_MS)
         }
     }
@@ -53,13 +58,15 @@ class AppCpuControlService : Service() {
         if (pkg == lastPkg) return
         lastPkg = pkg
 
-        cancelPendingPinning()
+        cancelPendingReapply()
 
         val rule = AppCpuControl.getAllRules(this)[pkg]
         if (rule == null || rule.isDefault()) {
             AppCpuControl.restoreGlobal(this)
             return
         }
+
+        activeRule = rule
 
         // Option B: apply top-app cpuset + uclamp immediately
         if (rule.profile != AppCpuControl.PROFILE_DEFAULT) {
@@ -70,22 +77,28 @@ class AppCpuControlService : Service() {
 
         // Option A: pin matching threads now + re-apply for late-spawning game threads
         if (rule.threadPinEnabled) {
-            activePinnedRule = rule
             AppCpuControl.applyThreadPinning(rule)
             handler.postDelayed({ applyIfStillActive(pkg, rule) }, 1500L)
             handler.postDelayed({ applyIfStillActive(pkg, rule) }, 5000L)
-            handler.postDelayed(reapplyRunnable, REAPPLY_INTERVAL_MS)
         }
+
+        // Keep cpuset/uclamp and thread affinity enforced while the app stays foreground
+        handler.postDelayed(reapplyRunnable, REAPPLY_INTERVAL_MS)
     }
 
     private fun applyIfStillActive(pkg: String, rule: AppCpuControl.AppCpuRule) {
-        if (lastPkg == pkg && activePinnedRule != null && AppCpuControl.isEnabled(this)) {
-            AppCpuControl.applyThreadPinning(rule)
+        if (lastPkg == pkg && activeRule != null && AppCpuControl.isEnabled(this)) {
+            if (rule.profile != AppCpuControl.PROFILE_DEFAULT) {
+                AppCpuControl.applyOptionB(this, rule)
+            }
+            if (rule.threadPinEnabled) {
+                AppCpuControl.applyThreadPinning(rule)
+            }
         }
     }
 
-    private fun cancelPendingPinning() {
-        activePinnedRule = null
+    private fun cancelPendingReapply() {
+        activeRule = null
         handler.removeCallbacksAndMessages(null)
     }
 
@@ -107,7 +120,7 @@ class AppCpuControlService : Service() {
     }
 
     override fun onDestroy() {
-        cancelPendingPinning()
+        cancelPendingReapply()
         runCatching { atm?.unregisterTaskStackListener(taskListener) }
         AppCpuControl.restoreGlobal(this)
         super.onDestroy()
@@ -116,6 +129,6 @@ class AppCpuControlService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        private const val REAPPLY_INTERVAL_MS = 10_000L
+        private const val REAPPLY_INTERVAL_MS = 5_000L
     }
 }
