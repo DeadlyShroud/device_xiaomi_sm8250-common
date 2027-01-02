@@ -22,6 +22,12 @@ seq=$((seq + 1))
 
 find_pids() {
     local target="$1"
+    local found=""
+    found=$(pidof "$target" 2>/dev/null)
+    if [ -n "$found" ]; then
+        printf '%s' "$found"
+        return 0
+    fi
     local pdir cmd exact
     for pdir in /proc/[0-9]*; do
         [ -r "$pdir/cmdline" ] || continue
@@ -60,13 +66,16 @@ if [ ! -d "/proc/$pid/task" ]; then
     exit 0
 fi
 
-# Collect tid|comm|core|ticks (utime + stime) for every thread
+# Collect tid|comm|core|ticks (utime + stime) for every thread without per-thread forks
 rows=""
 for tdir in /proc/$pid/task/*; do
     tid=${tdir##*/}
     [ -r "$tdir/stat" ] || continue
     stat=""
-    read -r stat < "$tdir/stat" 2>/dev/null || continue
+    IFS= read -r stat < "$tdir/stat" 2>/dev/null || continue
+    # Extract comm between first '(' and last ')' directly from stat (avoids extra /comm read)
+    comm=${stat#*\(}
+    comm=${comm%\)*}
     # Strip "pid (comm)" using last ')' so spaces/parens inside comm are safe
     rest=${stat##*)}
     rest=${rest# }
@@ -84,12 +93,14 @@ for tdir in /proc/$pid/task/*; do
     case "$core" in *[!0-9]*|"") core=0 ;; esac
     ticks=$((utime + stime))
 
-    comm=""
-    if [ -r "$tdir/comm" ]; then
-        read -r comm < "$tdir/comm" 2>/dev/null || true
-    fi
-    # Strip delimiter and truncate for property size limits
-    comm=$(printf '%s' "$comm" | tr -d '|[:cntrl:]' | cut -c1-24)
+    # Strip delimiter and truncate for property size limits (pure shell, no tr/cut forks)
+    while :; do
+        case "$comm" in
+            *"|"*) comm="${comm%%|*}${comm#*|}" ;;
+            *) break ;;
+        esac
+    done
+    [ "${#comm}" -le 24 ] || comm=$(printf '%.24s' "$comm")
     [ -n "$comm" ] || comm="tid-$tid"
 
     line="${tid}|${comm}|${core}|${ticks}"
@@ -107,7 +118,9 @@ if [ -n "$rows" ]; then
     old_ifs=$IFS
     IFS='
 '
+    set -f
     for row in $top; do
+        set +f
         IFS=$old_ifs
         tid=${row%%|*}
         mask="ff"
@@ -123,7 +136,9 @@ if [ -n "$rows" ]; then
         idx=$((idx + 1))
         IFS='
 '
+        set -f
     done
+    set +f
     IFS=$old_ifs
 fi
 
